@@ -90,7 +90,8 @@ OLD_STANDOFFS = [(13.0, -65.5), (13.0, -1.5), (67.0, -65.5), (67.0, -1.5)]  # up
 
 RIGHT_WALL_X = (88.5, 93.0)       # cut range through the right wall (inner face x=89, outer 92)
 POWER_USB_OPENING_U = (13.0, 43.0)  # board-u span of DC jack (u15-29.6) + USB (u29.4-41.5) + margin
-POWER_USB_OPENING_TOP = 17.0        # y of opening top (connectors ~11 mm above PCB top at y=1.6)
+COVER_TOP_OUTER_Y = 30.3           # upstream cover top: inner face y=27.3, outer y=30.3 (3 mm)
+POWER_USB_OPENING_TOP = 17.0       # y of opening top (connectors ~11 mm above PCB top at y=1.6)
 
 CLEARANCE_MIN = 0.5    # required gap between envelope and any part
 FOOTPRINT_MARGIN = 0.8  # cleared space around the PCB outline
@@ -99,7 +100,15 @@ FOOTPRINT_MARGIN = 0.8  # cleared space around the PCB outline
 # PCB top surface. Positions read off the Makerbase "Installation Dimensions" drawing (+-1 mm).
 DRIVER_SOCKETS_U = {"X": 17.0, "Y": 32.8, "Z": 49.4, "A": 63.6}   # socket centres along u
 USED_SOCKETS = ("Y", "Z")
-STEPSTICK = dict(w=15.24, v0=8.0, v1=28.3, socket_h=8.5, pcb_t=1.6, heatsink=9.0, heatsink_h=10.0)
+HEATSINK_TOP_ABOVE_PCB_BOTTOM = 28.0   # caliper: PCB underside -> top of installed driver heatsink
+STEPSTICK = dict(w=15.24, v0=8.0, v1=28.3, socket_h=8.5, pcb_t=1.6,
+                 heatsink_w=15.5)       # finned heatsink covers the whole module (photo)
+STEPSTICK["heatsink_h"] = (HEATSINK_TOP_ABOVE_PCB_BOTTOM - BOARD_T
+                           - STEPSTICK["socket_h"] - STEPSTICK["pcb_t"])
+# Pocket in the cover's underside above the used drivers (the cover top is 3 mm thick; the heatsinks
+# reach 0.7 mm into it). Keeps CLEARANCE_MIN + this margin above the heatsinks.
+HEATSINK_POCKET_MARGIN = 0.3
+COVER_MIN_TOP_WALL = 1.2
 
 ENVELOPE_BLOCKS = {
     "low components (blanket)": (1, 99, 1, 69, 0, 5.5),
@@ -108,6 +117,12 @@ ENVELOPE_BLOCKS = {
     "USB J8": (29.4, 41.5, 56, 72.5, 0, 11.0),
     "SD slot": (54.6, 69.4, 57, 71.0, 0, 3.0),
     "RJ11 screen J19": (79.9, 90.1, 54, 73.0, 0, 16.0),
+    "F1 blade fuse (caliper: 20 mm tall)": (6.0, 13.0, 56, 72.0, 0, 20.0),   # u/v from photo
+    "white header beside RJ11": (72.0, 81.0, 57, 71.0, 0, 10.0),         # from photo, height est.
+    # External WiFi antenna (ESP32-S3-WROOM-1U, u.FL at about u99 v51). Rough, from the photo:
+    # ~42 mm coax pigtail + ~60 x 5 mm stick. The stick is taped flat to the cover ceiling, along u on
+    # the DC/USB/SD side, away from the drivers and motor cables; 0.6 mm gap = the tape.
+    "WiFi antenna stick (taped under cover top)": (32.0, 95.0, 55.5, 62.0, 19.6, 25.1),
     "J17 (left edge, top)": (0, 10, 4, 10, 0, 10.0),
     "J4 laser 1 XH2.54-3P": (2.0, 7.5, 10.5, 28.0, 0, 8.0),
     "J5 laser 2 MR30": (1.0, 11.0, 29.0, 42.0, 0, 10.0),
@@ -343,10 +358,8 @@ def make_envelope():
         parts[f"{sock} socket{' + TMC2209' if sock in USED_SOCKETS else ' (empty)'}"] = block_uvh(
             uc - st["w"] / 2, uc + st["w"] / 2, st["v0"], st["v1"], 0, top)
         if sock in USED_SOCKETS:
-            vc = (st["v0"] + st["v1"]) / 2
-            parts[f"{sock} heatsink"] = block_uvh(uc - st["heatsink"] / 2, uc + st["heatsink"] / 2,
-                                                  vc - st["heatsink"] / 2, vc + st["heatsink"] / 2,
-                                                  top, top + st["heatsink_h"])
+            parts[f"{sock} heatsink"] = block_uvh(uc - st["heatsink_w"] / 2, uc + st["heatsink_w"] / 2,
+                                                  st["v0"], st["v1"], top, top + st["heatsink_h"])
     return parts
 
 
@@ -378,6 +391,17 @@ def modify_cover(cover):
     _, z0 = board_to_xyz(POWER_USB_OPENING_U[0], 0)
     _, z1 = board_to_xyz(POWER_USB_OPENING_U[1], 0)
     c = cut(c, box(RIGHT_WALL_X[0], PLATE_TOP_Y - 1, z0, RIGHT_WALL_X[1], POWER_USB_OPENING_TOP, z1))
+    # pocket in the top's underside over the used drivers' heatsinks (invisible from outside)
+    st = STEPSTICK
+    pocket_top = (BOSS_TOP_Y + HEATSINK_TOP_ABOVE_PCB_BOTTOM + CLEARANCE_MIN + HEATSINK_POCKET_MARGIN)
+    if pocket_top > COVER_TOP_OUTER_Y - COVER_MIN_TOP_WALL:
+        sys.exit(f"heatsinks too tall: pocket would leave < {COVER_MIN_TOP_WALL} mm of cover top")
+    for sock in USED_SOCKETS:
+        uc = DRIVER_SOCKETS_U[sock]
+        m = CLEARANCE_MIN + HEATSINK_POCKET_MARGIN
+        x0, z0 = board_to_xyz(uc - st["heatsink_w"] / 2 - m, st["v0"] - m)
+        x1, z1 = board_to_xyz(uc + st["heatsink_w"] / 2 + m, st["v1"] + m)
+        c = cut(c, box(x0, PCB_TOP_Y + 20.0, z0, x1, pocket_top, z1))
     return c
 
 
