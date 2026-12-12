@@ -2,7 +2,7 @@
 
 **What to build:** A short guide to building Mural with the DLC32 MAX, covering:
 - a connector-by-connector table:
-  - motors go to the X and Y1 connectors
+  - drivers go in the Y and Z sockets; the left motor goes to Y1-MOTOR and the right to Z-MOTOR (X and A stay empty)
   - the servo signal goes to the laser TTL connector's S and G pins
   - the servo's 5 V comes from an endstop header, never from the laser connector's VIN
   - the OLED uses J17 (5V, GND, TX=SDA, RX=SCL), with the 5 V pull-up check

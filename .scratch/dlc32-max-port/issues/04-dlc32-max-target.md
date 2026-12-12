@@ -2,7 +2,7 @@
 
 **What to build:** A selectable DLC32 MAX build target that compiles and boots:
 - ESP32-S3 with 8 MB of flash and its own partition table; CH340 serial on UART0
-- left motor on the X socket (STEP 16 / DIR 15), right motor on the Y socket (STEP 7 / DIR 6)
+- ~~left motor on the X socket (STEP 16 / DIR 15), right motor on the Y socket (STEP 7 / DIR 6)~~ Superseded: left = Y socket (STEP 7 / DIR 6), right = Z socket (STEP 5 / DIR 4). See the comment below.
 - shared enable on GPIO 8, with the polarity taken from the profile
 - TMC2209 drivers in standalone mode; no UART configuration is compiled
 - servo on laser TTL GPIO 2, with optional inversion

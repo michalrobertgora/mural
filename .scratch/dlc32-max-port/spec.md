@@ -2,6 +2,22 @@
 
 Status: ready-for-agent
 
+## Current state (2026-12-12): parked until the prototype is assembled
+
+Firmware, bring-up firmware, enclosure and docs are done. Nothing has run on hardware yet. Pick up here:
+
+1. **08:** flash `pio run -e mks_dlc32max_bringup -t upload -t monitor`, paste the report, fix `src/board.h`.
+2. **10:** print `cad/out/bottom_dlc32max.stl` and `cad/out/cover_dlc32max.stl`, then check the fit.
+3. **11:** wiring guide, after 08. **13:** first real drawing, after 08, 10, 11 and 12.
+
+**After the upstream merge** (upstream added the MKS DLC32 V2.1, a different board), the port follows upstream's layout. Where this spec says:
+- *board profile*: it's the `#elif defined(MURAL_BOARD_MKS_DLC32MAX)` block in `src/board.h`, with `MURAL_*` capability macros (`MURAL_SD_SDMMC`, `MURAL_PEN_SERVO_INVERTED`, `MURAL_BOT_MASS_KG`, `MURAL_AXES_TO_CENTER_OF_MASS_MM`). The struct and `src/boards/` are gone.
+- *storage interface*: it's upstream's `sdcard.h`. `sdcard.cpp` handles SPI, `sdcard_sdmmc.cpp` handles the MAX, and callers use `sdFs()`, `sdTotalBytes()` and `sdUsedBytes()`. CI fails on direct `SD.` use.
+- *the two targets*: the envs are `fluidnc`, `mks_dlc32` (upstream's V2.1), `mks_dlc32max` and `mks_dlc32max_bringup`.
+- *motor directions*: both are flipped vs FluidNC (left not inverted, right inverted), as upstream found for the V2.1 with the same drivers. This is assumed; bring-up verifies it.
+
+The done tickets (01–07, 09, 12) describe the code as it was when they closed.
+
 ## Problem Statement
 
 I want to build a Mural wall-plotter, but the controller board I own is a **Makerbase MKS DLC32 MAX V1.2**, not the "TMC2209 Pen/Laser FluidNC" board that upstream Mural targets. The upstream firmware hard-codes that board's pins: steppers on GPIO 12/13/14/25/26, TMC2209 drivers configured over UART on GPIO 16/17, servo on GPIO 21, OLED on I2C 15/4, and an SPI SD card on 18/19/23/5. It also assumes a classic ESP32 with 4 MB of flash, while the DLC32 MAX has an ESP32-S3 with 8 MB. The printed enclosure is sized for the original 71.6 × 75.5 mm, low-profile board. The DLC32 MAX is 100 × 70 mm, with mounting holes 92 × 62 mm apart, and its drivers plug in as stepstick modules that stand much taller. I also use longer NEMA17 steppers instead of the pancake motors in the BOM. As it stands, I can neither flash Mural onto my board nor fit the board into the bot.
@@ -11,7 +27,7 @@ I want to build a Mural wall-plotter, but the controller board I own is a **Make
 Fork Mural and add a **second, selectable hardware target** for the DLC32 MAX, leaving the upstream target unchanged so upstream improvements keep merging cleanly.
 
 - **Firmware:** a build target for the DLC32 MAX that compiles for the ESP32-S3 with 8 MB of flash and uses the board's pins:
-  - steppers on the X and Y driver sockets
+  - steppers on the Y and Z driver sockets
   - TMC2209 drivers in standalone mode, with microstepping set by DIP switches and current by Vref
   - servo on the laser TTL output
   - SD card on the onboard 4-bit SDMMC slot
@@ -42,7 +58,7 @@ Fork Mural and add a **second, selectable hardware target** for the DLC32 MAX, l
 3. As a maker on Windows, I want the full build (worker, UI, firmware, filesystem image) to run on Windows, so that I don't need a Linux devcontainer.
 4. As a maker, I want the firmware to target the ESP32-S3 with 8 MB of flash and a matching partition layout, so that the app and the web UI fit with room to spare.
 5. As a maker, I want upload and serial monitoring to work through the board's CH340 USB port, so that flashing works with standard tooling.
-6. As a maker, I want the left belt motor driven by the X socket and the right by the Y socket, so that the wiring maps onto the board's labelled connectors.
+6. As a maker, I want the left belt motor driven by the Y socket and the right by the Z socket, so that the wiring maps onto the board's labelled connectors.
 7. As a maker, I want the shared stepper-enable pin handled with the correct polarity, so that motors hold torque while drawing and release when idle.
 8. As a maker using TMC2209 stepsticks, I want the firmware to skip UART driver configuration on this board, so that it works without soldering a UART bodge.
 9. As a maker, I want clear documentation of the DIP-switch setting that gives 1/8 microstepping, so that the firmware's steps-per-rotation matches the hardware.
@@ -78,8 +94,9 @@ Fork Mural and add a **second, selectable hardware target** for the DLC32 MAX, l
 - **Two targets, one codebase.** Add a DLC32 MAX build environment alongside the existing one. Board selection is a compile-time flag. The existing environment's behaviour, pins and flash layout stay byte-for-byte equivalent in intent.
 - **Board profile module.** One module holds the board-specific facts for each target: stepper STEP/DIR pins per side, enable pin and polarity, driver-config mode (UART or standalone), servo pin and inversion, I2C pins, storage backend and pins, and hardware constants that vary with the build (bot mass). The movement, pen, display and storage modules read from it.
 - **DLC32 MAX pin map.** Sources: the Makerbase "MKS DLC32 MAX V1.0_002 PIN" sheet, the grblHAL `mks_dlc32_max_1_0_map`, and the MKS DLC32 MAX Manual. These were written for V1.0, so the bring-up firmware verifies them on V1.2.
-  - Left motor = X socket: STEP 16, DIR 15
-  - Right motor = Y socket: STEP 7, DIR 6. The Y1 and Y2 connectors are in parallel; use Y1.
+  - Left motor = Y socket: STEP 7, DIR 6. The Y1 and Y2 connectors are in parallel; use Y1.
+  - Right motor = Z socket: STEP 5, DIR 4, on the Z-MOTOR connector.
+  - The X and A sockets stay empty. X was first planned for the left motor, but the first enclosure layout put it under the OLED's wiring. It would fit now, but moving it would change the firmware for no gain. A uses GPIO 19/20, the ESP32-S3's native USB pins.
   - Shared enable: GPIO 8, assumed active-low and verified at bring-up.
   - Servo signal: laser TTL, GPIO 2, on the XH2.54-3P "laser 1" connector. Use only the S and G pins; V is VIN.
   - Servo 5V and GND: taken from any endstop header's 5V/GND pins.
@@ -125,7 +142,7 @@ Fork Mural and add a **second, selectable hardware target** for the DLC32 MAX, l
 - The MKS 3.5" touch screen and RJ11 display features beyond possibly reusing its UART1 pins.
 - The A and Z axes, laser, spindle, air assist, flame/tilt/door safety inputs.
 - Multi-colour drawing (an upstream roadmap item).
-- Supporting the classic MKS DLC32 (V2.x, I2S shift-register steppers). It is a different board.
+- Supporting the classic MKS DLC32 (V2.x, I2S shift-register steppers). It is a different board. Upstream now supports the V2.1 (`mks_dlc32`). We keep it building, but don't test it.
 - Upstreaming the port to nikivanov/mural. Possible later, but not a goal.
 - Redesigning the bot's mechanics beyond the enclosure and boss changes needed to fit the board and motors.
 
