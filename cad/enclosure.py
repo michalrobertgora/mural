@@ -77,7 +77,7 @@ from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-STEP_PATH = os.path.join(REPO, "STLs", "Mural v2.step")
+STEP_PATH = os.path.join(REPO, "STLs", "fluidnc", "Mural v2 fluidnc.step")
 CACHE = os.path.join(HERE, ".cache")
 OUT = os.path.join(HERE, "out")
 

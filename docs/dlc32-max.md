@@ -1,6 +1,6 @@
 # Building Mural with the MKS DLC32 MAX
 
-This fork adds support for the Makerbase **MKS DLC32 MAX** controller board (ESP32-S3, 8 MB flash), in place of the upstream "TMC2209 Pen/Laser FluidNC" controller. Everything else follows the upstream [getmural.me](https://getmural.me) docs and BOM.
+This fork adds support for the Makerbase **MKS DLC32 MAX** controller board (ESP32-S3, 8 MB flash), as a third option next to upstream's "TMC2209 Pen/Laser FluidNC" and MKS DLC32 V2.1 builds. The V2.1 is a different board (classic ESP32, steppers driven through a shift register); don't use its build for the MAX. Everything else follows the upstream [getmural.me](https://getmural.me) docs and the [BOM](../BOM.md).
 
 > Status: the firmware builds; the pin map comes from Makerbase's V1.0 pin sheet. Items marked **(verify)** are confirmed on a V1.2 board with the bring-up firmware (see below).
 
@@ -54,28 +54,28 @@ Prerequisites: [uv](https://docs.astral.sh/uv/), Node.js 20+, and the CH340 USB 
 
 ```sh
 uv tool install platformio
-pio run -e mks_dlc32_max_bringup -t upload -t monitor   # 1) hardware test, see below
-pio run -e mks_dlc32_max -t upload                      # 2) Mural firmware
-pio run -e mks_dlc32_max -t uploadfs                    # 3) web UI filesystem
+pio run -e mks_dlc32max_bringup -t upload -t monitor    # 1) hardware test, see below
+pio run -e mks_dlc32max -t upload                       # 2) Mural firmware
+pio run -e mks_dlc32max -t uploadfs                     # 3) web UI filesystem
 ```
 
 If upload doesn't start, hold **BOOT**, tap **RESET**, release BOOT, and retry.
 
 ## Bring-up firmware
 
-`mks_dlc32_max_bringup` tests every pin in the board profile and prints a numbered report at 115200 baud: buzzer, enable polarity, each motor turning exactly one revolution and back, servo (normal and inverted signal), SD mount with a write/read test, and an OLED I2C scan. Steps marked **OBSERVE** need you to watch or listen. Afterwards, a menu lets you re-run single steps. If anything differs, the fix is a value in `src/boards/mks_dlc32_max.h`.
+`mks_dlc32max_bringup` tests every pin in `src/board.h` and prints a numbered report at 115200 baud: buzzer, enable polarity, each motor turning exactly one revolution and back, servo (normal and inverted signal), SD mount with a write/read test, and an OLED I2C scan. Steps marked **OBSERVE** need you to watch or listen. Afterwards, a menu lets you re-run single steps. If anything differs, the fix is a value in the `MURAL_BOARD_MKS_DLC32MAX` block of `src/board.h`.
 
 ## Bot mass and balance
 
-The kinematic model uses two build-dependent values from the board profile (`src/boards/mks_dlc32_max.h`):
+The kinematic model uses two build-dependent values from `src/board.h` (`MURAL_BOT_MASS_KG` and `MURAL_AXES_TO_CENTER_OF_MASS_MM` in the DLC32 MAX block):
 
-- `botMassKg` is used for belt-stretch compensation. The default is **0.90 kg**: upstream's 0.55 kg plus about 0.30 kg for 40 mm-class NEMA17s, 0.04 kg for the bigger board and drivers, and 0.02 kg of extra plastic. Weigh your finished bot, including the pen, and enter the real value.
-- `comBelowAxesMm` is the distance from the line through both pulley axes down to the centre of mass. Upstream uses +10 mm. The board bay sits *above* the axes, and the heavier board plus the 30 mm longer bay move the centre of mass up by about 12 mm, so the default is **−2 mm**. This comes from CAD centroids and estimated part masses.
+- `MURAL_BOT_MASS_KG` is used for belt-stretch compensation. The default is **0.90 kg**: upstream's 0.55 kg plus about 0.30 kg for 40 mm-class NEMA17s, 0.04 kg for the bigger board and drivers, and 0.02 kg of extra plastic. Weigh your finished bot, including the pen, and enter the real value.
+- `MURAL_AXES_TO_CENTER_OF_MASS_MM` is the distance from the line through both pulley axes down to the centre of mass. Upstream uses +10 mm. The board bay sits *above* the axes, and the heavier board plus the 30 mm longer bay move the centre of mass up by about 12 mm, so the default is **−2 mm**. This comes from CAD centroids and estimated part masses.
 
 **Watch out:** a centre of mass close to, or above, the belt tangent points makes the bot top-heavy, so it tilts more under pen drag. If drawings show tilt-related distortion:
 
 1. Add a counterweight low in the bottom part, below the pulleys. For example, 50–100 g of steel or lead tape in the lower corners.
 2. Re-estimate the value. Hang the bot from a single pin at the pen position and see whether the top swings forward or back.
-3. Adjust `comBelowAxesMm` to match.
+3. Adjust `MURAL_AXES_TO_CENTER_OF_MASS_MM` to match.
 
 Heavier motors don't change the balance much: they sit on the pulley axis.

@@ -6,12 +6,26 @@ on:
   workflow_dispatch:
 
 jobs:
+  sd-access:
+    # The MKS DLC32 MAX keeps its card on SD_MMC, so code must reach the card through sdcard.h
+    # (sdFs(), sdTotalBytes(), sdUsedBytes()). A direct SD.* call still compiles there but never
+    # finds the card, so catch it here; upstream merges tend to add new ones.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No direct use of the SD global outside sdcard.cpp
+        run: |
+          if grep -rnE '\bSD\.[a-zA-Z_]+\(|send\(SD,' src --include='*.cpp' --include='*.h' | grep -v '^src/sdcard.cpp:'; then
+            echo "::error::Use sdFs()/sdTotalBytes()/sdUsedBytes() from sdcard.h instead of SD (see sdcard.h)"
+            exit 1
+          fi
+
   build:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        env: [esp32dev, mks_dlc32_max, mks_dlc32_max_bringup]
+        env: [fluidnc, mks_dlc32, mks_dlc32max, mks_dlc32max_bringup]
     steps:
       - uses: actions/checkout@v4
 
@@ -38,7 +52,7 @@ jobs:
         run: pio run -e ${{ matrix.env }}
 
       - name: Build filesystem image
-        if: matrix.env != 'mks_dlc32_max_bringup'
+        if: matrix.env != 'mks_dlc32max_bringup'
         run: pio run -e ${{ matrix.env }} -t buildfs
 
       - name: Upload firmware

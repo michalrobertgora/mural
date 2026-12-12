@@ -1,20 +1,16 @@
 #include "display.h"
-#include <Adafruit_SSD1306.h>
 #include "board.h"
+#include <Adafruit_SSD1306.h>
 
 #define SCREEN_WIDTH 128
 #define SCREEN_HEIGHT 32
 #define TEXT_HEIGHT 8
 
 Display::Display() {
+    auto i2c_valid = Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+    Serial.printf("I2C on SDA %d / SCL %d: %d\n", I2C_SDA_PIN, I2C_SCL_PIN, i2c_valid);
     display = nullptr;
-    if (BOARD.i2cSda == NO_PIN || BOARD.i2cScl == NO_PIN) {
-        Serial.println("Display: no I2C pins on this board, running headless");
-        return;
-    }
-    auto i2c_valid = Wire.begin(BOARD.i2cSda, BOARD.i2cScl);
-    Serial.printf("I2C on SDA=%d SCL=%d: %d\n", BOARD.i2cSda, BOARD.i2cScl, i2c_valid);
-    // Probe first so a missing/miswired OLED doesn't stop the bot from booting.
+    // Probe first so a missing or miswired OLED doesn't stop the bot from booting.
     Wire.beginTransmission(0x3C);
     if (!i2c_valid || Wire.endTransmission() != 0) {
         Serial.println("Display: no SSD1306 answering at 0x3C, running headless");
@@ -107,7 +103,7 @@ void Display::showDrawing(int progress) {
     if (!display) {
         return;  // headless: progress is visible in the web UI
     }
-    display->clearDisplay();
+   display->clearDisplay();
 
     const int x = 8;
     const int y = 8;

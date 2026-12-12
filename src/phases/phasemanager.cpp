@@ -1,5 +1,6 @@
 #include "phasemanager.h"
-#include "../storage.h"
+#include "SD.h"
+#include "../sdcard.h"
 #include "retractbeltsphase.h"
 #include "settopdistancephase.h"
 #include "extendtohomephase.h"
@@ -25,9 +26,9 @@ PhaseManager::PhaseManager(Movement* movement, Pen* pen, Runner* runner, AsyncWe
 }
 
 void PhaseManager::updateFreeKb() {
-    size_t free = storage::totalBytes() - storage::usedBytes();
-    if (storage::fs().exists("/commands")) {
-        File f = storage::fs().open("/commands");
+    size_t free = sdTotalBytes() - sdUsedBytes();
+    if (sdFs().exists("/commands")) {
+        File f = sdFs().open("/commands");
         if (f) { free += f.size(); f.close(); }
     }
     Serial.printf("Free bytes: %d\n", free);

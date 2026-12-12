@@ -4,16 +4,18 @@
 #include "AccelStepper.h"
 #include "Arduino.h"
 #include "display.h"
-#include "TMCStepper.h"
-#include "Preferences.h"
 #include "board.h"
+#include "Preferences.h"
+#if MURAL_HAS_TMC_UART
+#include "TMCStepper.h"
+#endif
 
 // Motor driver parameters.
 constexpr int printSpeedSteps = 650;
 constexpr int  moveSpeedSteps = 2000;
 constexpr long INFINITE_STEPS = 999999999;
 constexpr long acceleration = 999999999;  // Essentially infinite, causing instant stop / start
-constexpr int stepsPerRotation = 200 * 8; // 1/8 microstepping
+constexpr int stepsPerRotation = 200 * MICROSTEPS;
 
 // Geometry parameters:
 // Effective diameter of the pulley+belts. Settable from the UI (see Movement::setPulleyDiameter);
@@ -23,10 +25,10 @@ constexpr double midPulleyToWall = 41.0;    // (Height) distance from mid of pul
 constexpr float homedStepOffsetMM = 40.0;   // Length of fully retracted belt hitting stop screw.
                                             // Measured from outer edge of screw to the point
                                             // of tangency between belt and pulley. [mm]
-constexpr double mass_bot = BOARD.botMassKg;   // Mass of the mural bot [kg]. Depends on the build (board profile).
+constexpr double mass_bot = MURAL_BOT_MASS_KG;   // Mass of the mural bot [kg]. Depends on the build, see board.h.
 constexpr double g_constant = 9.81; // Earth's gravitational acceleration constant [m/s^2]. Please adjust when running Mural on other planets!
 constexpr double pulleyAxisDistance = 89.50;  // [mm] Distance between the two pulley axes.
-constexpr double axesToCenterOfMass = BOARD.comBelowAxesMm;   // [mm] Distance from line connecting pulley axes to center of mass of bot (projected onto wall plane). Board profile.
+constexpr double axesToCenterOfMass = MURAL_AXES_TO_CENTER_OF_MASS_MM;   // [mm] (board.h) Distance from line connecting pulley axes to center of mass of bot (projected onto wall plane).
                                               
 // The tangent-point geometry (d_t, d_p, d_m) depends on the pulley diameter, so it's derived from it
 // at runtime in Movement::updatePulleyGeometry() - see KinematicModel.md.
@@ -40,8 +42,6 @@ constexpr double safeXFraction = 0.2;           // Left and right margin: from d
 
 // Variables used for debugging:
 // constexpr int sleepDurationAfterMove_ms = 0;    // Delay after linear movement [ms], e.g. 50.
-
-// Stepper/driver pins live in the board profile (board.h).
 
 class Movement{
 private:
@@ -66,9 +66,11 @@ private:
     bool startedHoming;
     AccelStepper *leftMotor;
     AccelStepper *rightMotor;
+#if MURAL_HAS_TMC_UART
     HardwareSerial *tmcSerial;
     TMC2209Stepper *leftDriver;
     TMC2209Stepper *rightDriver;
+#endif
     Display *display;
     void setOrigin();
 

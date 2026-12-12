@@ -4,7 +4,8 @@
 #include "tasks/pentask.h"
 #include "pen.h"
 #include "display.h"
-#include "storage.h"
+#include "SD.h"
+#include "sdcard.h"
 using namespace std;
 
 Runner::Runner(Movement *movement, Pen *pen, Display *display) {
@@ -15,7 +16,7 @@ Runner::Runner(Movement *movement, Pen *pen, Display *display) {
 }
 
 void Runner::initTaskProvider() {
-    openedFile = storage::fs().open("/commands");
+    openedFile = sdFs().open("/commands");
     if (!openedFile || !openedFile.available()) {
         Serial.println("Failed to open file");
         throw std::invalid_argument("No File");

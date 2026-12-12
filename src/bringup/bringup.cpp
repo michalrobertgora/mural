@@ -1,23 +1,26 @@
-// Hardware bring-up firmware for the active board profile (build env: *_bringup).
+// Hardware bring-up firmware for the MKS DLC32 MAX (build env: mks_dlc32max_bringup).
 //
 // Runs a fixed sequence of hardware tests and prints a numbered report over serial (115200 baud).
 // Steps marked OBSERVE need a human to watch/listen; paste the whole serial log into the
 // bring-up ticket. Afterwards a menu lets you re-run single steps.
 //
 // It deliberately uses raw GPIO / LEDC / SD_MMC / Wire instead of the Mural modules, so it tests
-// the *pins in the board profile* and nothing else.
+// the *pins in board.h* and nothing else.
 
 #include <Arduino.h>
 #include <SD_MMC.h>
-#include <SD.h>
-#include <SPI.h>
 #include <Wire.h>
 #include <Adafruit_SSD1306.h>
 #include "../board.h"
 
+#if !defined(MURAL_BOARD_MKS_DLC32MAX)
+#error "The bring-up firmware is written for the MKS DLC32 MAX: pio run -e mks_dlc32max_bringup"
+#endif
+
 namespace {
 
-constexpr int STEPS_PER_REV = 200 * 8;  // firmware expects 1/8 microstepping (DIP MS1=MS2=low)
+constexpr const char *BOARD_NAME = "MKS DLC32 MAX";
+constexpr int STEPS_PER_REV = 200 * MICROSTEPS;  // 1/8 microstepping: DIP MS1 = MS2 = low
 constexpr int SERVO_LEDC_CHANNEL = 4;
 constexpr int SERVO_LEDC_BITS = 14;
 constexpr int SERVO_FREQ = 50;
@@ -34,15 +37,13 @@ void observe(const char *what) { Serial.printf("  OBSERVE: %s\n", what); }
 void result(bool ok, const char *what) { Serial.printf("  %s: %s\n", ok ? "PASS" : "FAIL", what); }
 
 void setEnable(bool enabled) {
-    bool level = enabled ? !BOARD.motorEnableActiveLow : BOARD.motorEnableActiveLow;
-    digitalWrite(BOARD.motorEnable, level ? HIGH : LOW);
+    digitalWrite(MOTOR_ENABLE_PIN, enabled ? LOW : HIGH);  // active LOW, like the Mural firmware
 }
 
 void beep(int ms) {
-    if (BOARD.buzzer == NO_PIN) return;
-    digitalWrite(BOARD.buzzer, HIGH);
+    digitalWrite(BUZZER_PIN, HIGH);
     delay(ms);
-    digitalWrite(BOARD.buzzer, LOW);
+    digitalWrite(BUZZER_PIN, LOW);
 }
 
 void stepMotor(int stepPin, int dirPin, bool dirLevel, int steps, int periodUs) {
@@ -57,25 +58,21 @@ void stepMotor(int stepPin, int dirPin, bool dirLevel, int steps, int periodUs) 
 }
 
 // --------------------------------------------------------------------------------------------
-void testProfile() {
-    header("Board profile");
-    Serial.printf("  board: %s\n", BOARD.name);
-    Serial.printf("  left  STEP=%d DIR=%d   right STEP=%d DIR=%d   EN=%d (active %s)\n", BOARD.leftStep,
-                  BOARD.leftDir, BOARD.rightStep, BOARD.rightDir, BOARD.motorEnable,
-                  BOARD.motorEnableActiveLow ? "LOW" : "HIGH");
-    Serial.printf("  servo=%d (inverted=%d)  I2C SDA=%d SCL=%d  buzzer=%d  SD detect=%d\n", BOARD.servo,
-                  BOARD.servoInverted, BOARD.i2cSda, BOARD.i2cScl, BOARD.buzzer, BOARD.sdDetect);
+void testPinMap() {
+    header("Pin map (board.h)");
+    Serial.printf("  board: %s\n", BOARD_NAME);
+    Serial.printf("  left  STEP=%d DIR=%d (inverted=%d)   right STEP=%d DIR=%d (inverted=%d)   EN=%d (active LOW)\n",
+                  LEFT_STEP_PIN, LEFT_DIR_PIN, LEFT_DIR_INVERTED, RIGHT_STEP_PIN, RIGHT_DIR_PIN,
+                  RIGHT_DIR_INVERTED, MOTOR_ENABLE_PIN);
+    Serial.printf("  servo=%d (inverted=%d)  I2C SDA=%d SCL=%d  buzzer=%d  SD detect=%d\n", PEN_SERVO_PIN,
+                  MURAL_PEN_SERVO_INVERTED, I2C_SDA_PIN, I2C_SCL_PIN, BUZZER_PIN, SD_DETECT_PIN);
     Serial.printf("  chip: %s, flash %u MB, free heap %u\n", ESP.getChipModel(),
                   (unsigned)(ESP.getFlashChipSize() / (1024 * 1024)), (unsigned)ESP.getFreeHeap());
-    result(true, "profile printed");
+    result(true, "pin map printed");
 }
 
 void testBuzzer() {
     header("Buzzer");
-    if (BOARD.buzzer == NO_PIN) {
-        Serial.println("  SKIP: no buzzer in profile");
-        return;
-    }
     for (int i = 0; i < 3; i++) {
         beep(120);
         delay(150);
@@ -93,7 +90,7 @@ void testEnable() {
     Serial.println("  4 s: motors should be DISABLED (shaft turns freely)");
     delay(4000);
     setEnable(true);
-    observe("if it was the other way round, flip motorEnableActiveLow in the board profile");
+    observe("if it was the other way round, the enable is active HIGH: report it, the firmware assumes LOW");
 }
 
 void testMotor(const char *name, int stepPin, int dirPin, bool dirInverted) {
@@ -111,6 +108,9 @@ void testMotor(const char *name, int stepPin, int dirPin, bool dirInverted) {
              " two turns => 1/4). Note which way it turned first.", name);
     observe(what);
 }
+
+void testLeftMotor() { testMotor("LEFT", LEFT_STEP_PIN, LEFT_DIR_PIN, LEFT_DIR_INVERTED); }
+void testRightMotor() { testMotor("RIGHT", RIGHT_STEP_PIN, RIGHT_DIR_PIN, RIGHT_DIR_INVERTED); }
 
 void servoWrite(int angle, bool inverted) {
     // Same mapping as ESP32Servo defaults: 0..180 deg -> 544..2400 us
@@ -131,58 +131,46 @@ void servoSweep(bool inverted) {
 void testServo() {
     header("Pen servo");
     ledcSetup(SERVO_LEDC_CHANNEL, SERVO_FREQ, SERVO_LEDC_BITS);
-    ledcAttachPin(BOARD.servo, SERVO_LEDC_CHANNEL);
+    ledcAttachPin(PEN_SERVO_PIN, SERVO_LEDC_CHANNEL);
     Serial.println("  A) normal signal: 70 -> 90 -> 40 -> 90 -> 70 deg");
     servoSweep(false);
     delay(800);
     Serial.println("  B) inverted signal: same sweep");
     servoSweep(true);
-    servoWrite(70, BOARD.servoInverted);
-    observe("which pass (A or B) made the servo sweep smoothly? B only => set servoInverted=true");
+    servoWrite(70, MURAL_PEN_SERVO_INVERTED);
+    observe("which pass (A or B) made the servo sweep smoothly? B only => set MURAL_PEN_SERVO_INVERTED 1");
 }
 
 void testSd() {
     header("SD card");
-    if (BOARD.sdDetect != NO_PIN) {
-        pinMode(BOARD.sdDetect, INPUT_PULLUP);
-        delay(2);
-        int level = digitalRead(BOARD.sdDetect);
-        Serial.printf("  card-detect GPIO%d reads %s (profile expects %s when a card is inserted)\n",
-                      BOARD.sdDetect, level ? "HIGH" : "LOW", BOARD.sdDetectActiveLow ? "LOW" : "HIGH");
+    pinMode(SD_DETECT_PIN, INPUT_PULLUP);
+    delay(2);
+    int level = digitalRead(SD_DETECT_PIN);
+    Serial.printf("  card-detect GPIO%d reads %s (board.h expects %s when a card is inserted)\n",
+                  SD_DETECT_PIN, level ? "HIGH" : "LOW", SD_DETECT_ACTIVE_LOW ? "LOW" : "HIGH");
+
+    SD_MMC.setPins(SD_MMC_CLK_PIN, SD_MMC_CMD_PIN, SD_MMC_D0_PIN, SD_MMC_D1_PIN, SD_MMC_D2_PIN, SD_MMC_D3_PIN);
+    bool mounted = SD_MMC.begin("/sd", false, false);
+    Serial.printf("  SDMMC 4-bit mount: %s\n", mounted ? "ok" : "failed");
+    if (!mounted) {
+        SD_MMC.end();
+        mounted = SD_MMC.begin("/sd", true, false);
+        Serial.printf("  SDMMC 1-bit mount: %s%s\n", mounted ? "ok" : "failed",
+                      mounted ? "  (=> D1..D3 wiring differs from board.h)" : "");
     }
-    bool mounted = false;
-    fs::FS *fs = nullptr;
-    if (BOARD.storage == StorageBackend::SdMmc4Bit) {
-        SD_MMC.setPins(BOARD.sdClk, BOARD.sdCmd, BOARD.sdD0, BOARD.sdD1, BOARD.sdD2, BOARD.sdD3);
-        mounted = SD_MMC.begin("/sd", false, false);
-        Serial.printf("  SDMMC 4-bit mount: %s\n", mounted ? "ok" : "failed");
-        if (!mounted) {
-            SD_MMC.end();
-            mounted = SD_MMC.begin("/sd", true, false);
-            Serial.printf("  SDMMC 1-bit mount: %s%s\n", mounted ? "ok" : "failed",
-                          mounted ? "  (=> D1..D3 wiring differs from profile)" : "");
-        }
-        if (mounted) {
-            Serial.printf("  card: %llu MB, type %d\n", SD_MMC.cardSize() / (1024 * 1024), SD_MMC.cardType());
-            fs = &SD_MMC;
-        }
-    } else {
-        SPI.begin(BOARD.sdSck, BOARD.sdMiso, BOARD.sdMosi, BOARD.sdCs);
-        mounted = SD.begin(BOARD.sdCs, SPI, 20000000, "/sd");
-        if (mounted) fs = &SD;
-    }
-    if (fs) {
-        File f = fs->open("/bringup.txt", "w");
-        bool wrote = f && f.print("mural bring-up\n") > 0;
-        if (f) f.close();
-        f = fs->open("/bringup.txt", "r");
-        bool read = f && f.readString().startsWith("mural");
-        if (f) f.close();
-        fs->remove("/bringup.txt");
-        result(wrote && read, "write + read back a test file");
-    } else {
+    if (!mounted) {
         result(false, "mount (card inserted? FAT32? 4-16 GB recommended)");
+        return;
     }
+    Serial.printf("  card: %llu MB, type %d\n", SD_MMC.cardSize() / (1024 * 1024), SD_MMC.cardType());
+    File f = SD_MMC.open("/bringup.txt", "w");
+    bool wrote = f && f.print("mural bring-up\n") > 0;
+    if (f) f.close();
+    f = SD_MMC.open("/bringup.txt", "r");
+    bool read = f && f.readString().startsWith("mural");
+    if (f) f.close();
+    SD_MMC.remove("/bringup.txt");
+    result(wrote && read, "write + read back a test file");
 }
 
 bool scanI2c(int sda, int scl, uint8_t *found) {
@@ -202,18 +190,14 @@ bool scanI2c(int sda, int scl, uint8_t *found) {
 
 void testOled() {
     header("OLED (I2C scan)");
-    if (BOARD.i2cSda == NO_PIN || BOARD.i2cScl == NO_PIN) {
-        Serial.println("  SKIP: no I2C pins in profile (headless)");
-        return;
-    }
-    const int pairs[][2] = {{BOARD.i2cSda, BOARD.i2cScl}, {BOARD.i2cScl, BOARD.i2cSda}};
+    const int pairs[][2] = {{I2C_SDA_PIN, I2C_SCL_PIN}, {I2C_SCL_PIN, I2C_SDA_PIN}};
     for (auto &p : pairs) {
         uint8_t addr = 0;
         Serial.printf("  scan SDA=%d SCL=%d\n", p[0], p[1]);
         if (scanI2c(p[0], p[1], &addr)) {
-            bool swapped = p[0] != BOARD.i2cSda;
-            result(!swapped, swapped ? "OLED found only with SDA/SCL swapped => swap i2cSda/i2cScl in profile"
-                                     : "OLED found on profile pins");
+            bool swapped = p[0] != I2C_SDA_PIN;
+            result(!swapped, swapped ? "OLED found only with SDA/SCL swapped => swap I2C_SDA_PIN/I2C_SCL_PIN in board.h"
+                                     : "OLED found on board.h pins");
             Adafruit_SSD1306 d(128, 32, &Wire, -1);
             if (d.begin(SSD1306_SWITCHCAPVCC, addr)) {
                 d.clearDisplay();
@@ -222,23 +206,23 @@ void testOled() {
                 d.setCursor(0, 0);
                 d.print("Mural bring-up OK");
                 d.setCursor(0, 16);
-                d.print(BOARD.name);
+                d.print(BOARD_NAME);
                 d.display();
                 observe("OLED shows 'Mural bring-up OK'");
             }
             return;
         }
     }
-    result(false, "no I2C device found (check OLED wiring: VCC 3.3V, GND, SDA, SCL)");
+    result(false, "no I2C device found (check the OLED lead on J17: 5V-VCC, GND, TX-SDA, RX-SCL)");
 }
 
 void runAll() {
     stepNo = 0;
-    testProfile();
+    testPinMap();
     testBuzzer();
     testEnable();
-    testMotor("LEFT", BOARD.leftStep, BOARD.leftDir, BOARD.leftDirInverted);
-    testMotor("RIGHT", BOARD.rightStep, BOARD.rightDir, BOARD.rightDirInverted);
+    testLeftMotor();
+    testRightMotor();
     testServo();
     testSd();
     testOled();
@@ -254,16 +238,14 @@ void menu() {
 void setup() {
     Serial.begin(115200);
     delay(1500);
-    pinMode(BOARD.leftStep, OUTPUT);
-    pinMode(BOARD.leftDir, OUTPUT);
-    pinMode(BOARD.rightStep, OUTPUT);
-    pinMode(BOARD.rightDir, OUTPUT);
-    pinMode(BOARD.motorEnable, OUTPUT);
+    pinMode(LEFT_STEP_PIN, OUTPUT);
+    pinMode(LEFT_DIR_PIN, OUTPUT);
+    pinMode(RIGHT_STEP_PIN, OUTPUT);
+    pinMode(RIGHT_DIR_PIN, OUTPUT);
+    pinMode(MOTOR_ENABLE_PIN, OUTPUT);
     setEnable(false);
-    if (BOARD.buzzer != NO_PIN) {
-        pinMode(BOARD.buzzer, OUTPUT);
-        digitalWrite(BOARD.buzzer, LOW);
-    }
+    pinMode(BUZZER_PIN, OUTPUT);
+    digitalWrite(BUZZER_PIN, LOW);
     Serial.println("\n\nMural hardware bring-up");
     runAll();
     menu();
@@ -280,8 +262,8 @@ void loop() {
         case 'a': runAll(); break;
         case 'b': testBuzzer(); break;
         case 'e': testEnable(); break;
-        case 'l': testMotor("LEFT", BOARD.leftStep, BOARD.leftDir, BOARD.leftDirInverted); break;
-        case 'r': testMotor("RIGHT", BOARD.rightStep, BOARD.rightDir, BOARD.rightDirInverted); break;
+        case 'l': testLeftMotor(); break;
+        case 'r': testRightMotor(); break;
         case 's': testServo(); break;
         case 'd': testSd(); break;
         case 'o': testOled(); break;

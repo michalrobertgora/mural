@@ -1,6 +1,6 @@
 # Enclosure for the MKS DLC32 MAX
 
-`enclosure.py` generates the printed parts that change for the DLC32 MAX build. It reads them from the upstream `STLs/Mural v2.step`, so every upstream feature is kept.
+`enclosure.py` generates the printed parts that change for the DLC32 MAX build. It reads them from the upstream `STLs/fluidnc/Mural v2 fluidnc.step` (the FluidNC variant), so every upstream feature is kept.
 
 ```sh
 uv run cad/enclosure.py     # first run parses the 40 MB STEP (~2 min), then it's cached in cad/.cache
