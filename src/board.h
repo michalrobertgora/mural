@@ -106,10 +106,11 @@ constexpr int RIGHT_DIR_PIN = 4;
 
 constexpr int MOTOR_ENABLE_PIN = 8;   // Shared, active LOW (verify at bring-up)
 
-// Same as FluidNC; not yet verified on hardware. Upstream had to flip both for the DLC32 V2.1,
-// so expect to flip them here too. Flip one if that motor runs backwards.
-constexpr bool LEFT_DIR_INVERTED = true;
-constexpr bool RIGHT_DIR_INVERTED = false;
+// Both flipped vs FluidNC, as upstream found necessary for the MKS DLC32 V2.1 with the same
+// standalone TMC2209 stepsticks (upstream commit ed37c5d). Assumed, not yet verified on the MAX:
+// flip one if that motor runs backwards.
+constexpr bool LEFT_DIR_INVERTED = false;
+constexpr bool RIGHT_DIR_INVERTED = true;
 
 // Laser TTL output, "Laser 1" XH2.54-3P connector: use pins S and G only. Pin V is 12-24 V VIN
 // and would destroy the servo; take the servo's 5V/GND from an endstop header instead.
