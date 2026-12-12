@@ -1,9 +1,13 @@
 MKS DLC32 MAX enclosure report
 stretch: +30.0 mm at z=-25.0
-bottom bbox size: 170.6 x 36.9 x 176.3 mm, volume 110.2 cm3 (upstream 102.4)
-cover  bbox size: 103.9 x 33.4 x 142.3 mm, volume 66.4 cm3 (upstream 55.4)
-board holes (x,z): [(14.0, -63.5), (76.0, -63.5), (14.0, 28.5), (76.0, 28.5)]
+bottom bbox size: 170.6 x 36.9 x 176.3 mm, volume 110.4 cm3 (upstream 102.4)
+cover  bbox size: 103.9 x 33.4 x 142.3 mm, volume 66.2 cm3 (upstream 55.4)
+board holes (x,z): [(14.0, 28.5), (76.0, 28.5), (14.0, -63.5), (76.0, -63.5)]
 drivers in sockets: Y, Z
++x wall opening 'DC jack + USB-B': z -12.5..19.5, y -3.0..17.0 (open at the cover's bottom edge)
++x wall opening 'microSD': z -37.9..-21.1, y -3.0..6.5 (open at the cover's bottom edge)
+Y driver module: x 18.5..38.8, z -7.4..7.8
+Z driver module: x 18.5..38.8, z -23.5..-8.3
 clearance required: 0.5 mm
 
 PASS: no interference, all clearances >= 0.5 mm

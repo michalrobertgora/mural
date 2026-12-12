@@ -61,7 +61,7 @@ Fork Mural and add a **second, selectable hardware target** for the DLC32 MAX, l
 22. As a maker, I want a bring-up firmware that beeps the buzzer, wiggles each motor and sweeps the servo in sequence, so that I can verify wiring by watching instead of debugging.
 23. As a maker, I want the bring-up firmware to report SD and OLED detection over serial, so that every peripheral is verified before the first drawing.
 24. As a maker, I want a short wiring guide with a connector-by-connector table (motors, servo, OLED, power, SD), so that assembly needs no guesswork.
-25. As a maker, I want to power the board from the BOM's USB-C PD trigger through the DC barrel jack at 12 V or 20 V, so that I keep the upstream power setup.
+25. As a maker, I want to power the board from a 12–24 V (preferably 24 V) brick plugged straight into the DC barrel jack, without the upstream USB-C PD trigger, so that I don't need parts I don't have and the motors get more voltage.
 26. As a maker, I want a printed bottom part with bosses on the DLC32 MAX's 92 × 62 mm hole pattern, sized for the BOM's M3 heat-set inserts, so that the board mounts firmly.
 27. As a maker, I want a cover that clears the board, the stepstick drivers with heatsinks and all plugged connectors, so that the bot closes fully.
 28. As a maker, I want openings in the enclosure for the DC jack, USB, TF card and motor/servo cables, so that I can power, flash and swap cards without disassembly.
@@ -84,7 +84,7 @@ Fork Mural and add a **second, selectable hardware target** for the DLC32 MAX, l
   - Servo signal: laser TTL, GPIO 2, on the XH2.54-3P "laser 1" connector. Use only the S and G pins; V is VIN.
   - Servo 5V and GND: taken from any endstop header's 5V/GND pins.
   - SD: SDMMC 4-bit. CLK 13, CMD 14, D0 12, D1 11, D2 47, D3 21, card-detect 10.
-  - OLED I2C: the first-choice candidate is UART1 GPIO 17/18, which go to the RJ11 display port and the expansion header. This is confirmed from a board photo or at bring-up. GPIO 35 is avoided because it is reportedly rewired to a driver DIAG signal on V1.2.
+  - OLED I2C: UART1 GPIO 17 (TX, SDA) / 18 (RX, SCL), on the J17 4-pin XH header beside the RJ11 port (back silkscreen `5V GND TX RX`; the same lines go to RJ11). The OLED is powered from J17's 5 V; check the module's pull-ups aren't tied to 5 V. Confirmed at bring-up. GPIO 35 is avoided because it is reportedly rewired to a driver DIAG signal on V1.2.
   - Buzzer: GPIO 42, used by the bring-up firmware.
 - **Standalone drivers.** The DLC32 MAX target doesn't compile the TMC UART configuration. Upstream only uses UART to set current, microsteps and autoscale; homing doesn't use StallGuard, so no behaviour is lost.
   - Microstepping is 1/8, the upstream value, set with the socket DIP switches. For TMC2209, 1/8 is MS1 = MS2 = low.

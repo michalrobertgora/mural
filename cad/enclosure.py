@@ -10,29 +10,38 @@
 
 Reads the printed parts straight from the upstream STEP (exact B-rep), then:
   * STRETCHES the bottom and the cover along the wall-vertical axis (+z) by STRETCH_DZ at a
-    featureless plane STRETCH_Z0. Everything above the plane (top corner posts, PD trigger clamp,
-    top wall) moves up; the gap is filled by extruding the cut cross-section. All upstream
-    features are preserved.
-  * Removes the original controller's 4 standoffs and trims the old left port-panel block.
+    featureless plane STRETCH_Z0. Everything above the plane (top corner posts, top wall) moves up;
+    the gap is filled by extruding the cut cross-section. All upstream features are preserved.
+  * Removes the original controller's 4 standoffs, trims the old port-panel block and fills its
+    USB-C / slot openings (the DLC32 MAX has no ports on that side).
+  * No USB-C PD trigger: a 12-24 V supply plugs straight into the board's DC jack. The cover's
+    top-wall slot that held the PD clamp (with the USB-C hole) is filled with the plain wall profile.
   * Adds 4 heat-set-insert bosses (same dimensions as upstream's) on the DLC32 MAX 92 x 62 mm
-    hole pattern, and cuts a right-wall opening for the DC barrel plug + USB.
+    hole pattern, and cuts +x-wall openings for the DC barrel plug + USB-B and the microSD slot.
   * Builds an envelope model of the DLC32 MAX (PCB, stepstick drivers + heatsinks, connectors,
     cable keep-outs) and checks it for interference against the new parts and every other
-    component of the upstream assembly (servo, OLED, screen holder, PD board, ...).
+    component of the upstream assembly (servo, OLED, screen holder, ...), including the OLED's
+    wire run from the board's J17 header.
   * Exports STLs + preview renders + a text report into cad/out/.
 
 Run:  uv run cad/enclosure.py            (first run parses the 40 MB STEP, ~2 min; then cached)
 
 Coordinates (upstream STEP frame): x = across the bot (pen centre at x=45), y = height away from the
 wall (bottom plate top at y=-3), z = vertical on the wall (+z = up, towards the belt pins).
+Seen from the front (facing the bot on the wall, looking along -y), +x points to the viewer's LEFT.
 
-Board placement: the DLC32 MAX lies flat, 100 mm side along z, 70 mm side along x.
-Board coords: u along the 100 mm edge, v along the 70 mm edge, as in the Makerbase dimension
-drawing (u=0 at the laser/spindle terminal edge, v=0 at the motor-connector edge,
-v=70 at the DC/USB/SD/RJ11 edge). Mapping: z = BOARD_Z0 + u, x = BOARD_X0 + v.
--> motor connectors face the left wall, DC/USB face the right wall.
--> drivers go in the Y and Z sockets (X socket sits under the OLED wiring, A under nothing useful
-   and uses the ESP32-S3 native-USB pins).
+Board placement: the DLC32 MAX lies flat, component side up (towards +y), 100 mm side along z.
+Board coords (u, v) are the Makerbase KiCad top-side plot ("MKS DLC32 MAX V1.0_002 TOP.pdf" in
+hardware.rar of github.com/makerbase-mks/MKS-DLC32): u to the right along the 100 mm edge from the
+spindle/laser-terminal edge, v downwards from the motor-connector edge to the DC/USB/SD/RJ11 edge.
+Mapping (a proper rotation, NOT a mirror -- check: u x (-v) must equal +y):
+    x = BOARD_X0 + v,   z = BOARD_Z0 + BOARD_L - u
+-> motor-connector edge at the -x side (viewer's right), DC/USB-B/SD/RJ11 edge at the +x wall
+   (viewer's left), spindle/laser terminals at the top, ESP32 module at the bottom.
+-> drivers go in the Y and Z sockets (the firmware's choice; A would use the ESP32-S3 native-USB
+   pins GPIO19/20).
+-> OLED: 4-wire lead from J17 (5V, GND, TX=GPIO17=SDA, RX=GPIO18=SCL; same UART1 lines as the RJ11
+   port) to the OLED's pin header, under the screen holder.
 """
 
 from __future__ import annotations
@@ -78,30 +87,47 @@ OUT = os.path.join(HERE, "out")
 STRETCH_Z0 = -25.0     # cut plane: prismatic region of both parts (between PD clamp and port panel)
 STRETCH_DZ = 30.0      # how much longer the bay gets; top corner posts clear the board corners
 
+# Upstream USB-C PD trigger parts, not used (identified by bbox min corner, +-0.3 mm): PD clamp,
+# its plate, the PD board. The clamp sat in a slot through the cover's top wall (x33-57.5) and a
+# pocket in the front wall's inside; both are filled by extruding the cover's plain wall profile
+# at x=PD_FILL_X[0] across to PD_FILL_X[1], for z above the stretch region.
+UNUSED_UPSTREAM = [(27.8, 20.3, -22.3), (35.0, 25.7, -20.1), (27.8, 19.4, 2.5)]
+PD_FILL_X = (26.5, 63.5)   # just outside the clamp's x27.8-62.2
+
 BOARD_L, BOARD_W, BOARD_T = 100.0, 70.0, 1.6   # MKS DLC32 MAX (manual: 100 x 70, holes 92 x 62)
 HOLE_INSET = 4.0
-BOARD_X0 = 10.0        # v=0 edge; centred on the pen axis x=45, between the corner posts
-BOARD_Z0 = -67.5       # u=0 edge; 1.8 mm above the servo body (top at z=-69.3)
+BOARD_X0 = 10.0        # v=0 (motor-connector) edge; centred on the pen axis x=45, between corner posts
+BOARD_Z0 = -67.5       # bottom (u=100, ESP32) edge; 1.8 mm above the servo body (top at z=-69.3)
 PLATE_TOP_Y = -3.0     # bottom plate top surface
 BOSS_TOP_Y = 0.0       # upstream boss height (3 mm); PCB underside sits here
 BOSS_D, INSERT_D, INSERT_BOTTOM_Y = 7.0, 4.2, -5.4   # identical to upstream bosses (M3 heat-set)
 
 OLD_STANDOFFS = [(13.0, -65.5), (13.0, -1.5), (67.0, -65.5), (67.0, -1.5)]  # upstream controller
+# Upstream port panel of the bottom part (recessed into the -x side): x6.71-9.71, z-63.5..-30.4,
+# up to y9.84, with the old controller's USB-C slot (z-42..-34) and a second slot (z-60..-45).
+# Filled solid: nothing on the DLC32 MAX's motor-connector edge needs an opening.
+OLD_PORT_PANEL_FILL = (6.72, PLATE_TOP_Y, -62.5, 9.83, -31.5)   # x0, y0, z0, y1, z1 (x1 = footprint)
 
-RIGHT_WALL_X = (88.5, 93.0)       # cut range through the right wall (inner face x=89, outer 92)
-POWER_USB_OPENING_U = (13.0, 43.0)  # board-u span of DC jack (u15-29.6) + USB (u29.4-41.5) + margin
+WALL_X = (88.5, 93.0)              # cut range through the +x wall (inner face x=89, outer 92)
 COVER_TOP_OUTER_Y = 30.3           # upstream cover top: inner face y=27.3, outer y=30.3 (3 mm)
-POWER_USB_OPENING_TOP = 17.0       # y of opening top (connectors ~11 mm above PCB top at y=1.6)
+# Openings in the +x wall, as (u0, u1, top y). Open at the cover's bottom edge: they print cleanly and
+# let the cover drop over plugged cables. Plug bodies are bigger than the receptacles: a barrel plug
+# is ~11 mm round, a USB-B overmold ~16 x 14 mm.
+WALL_OPENINGS = {
+    "DC jack + USB-B": (13.0, 45.0, 17.0),   # J1 u15.2-25.2, J8 u29.8-41.8; plugs <= 15.6 above PCB
+    "microSD": (53.6, 70.4, 6.5),            # SD1 u54.6-69.4, card face ~1.6-3.6 above PCB
+}
 
 CLEARANCE_MIN = 0.5    # required gap between envelope and any part
 FOOTPRINT_MARGIN = 0.8  # cleared space around the PCB outline
 
 # Envelope model of the board, in board coords: (u0, u1, v0, v1, h0, h1) with h measured from the
-# PCB top surface. Positions read off the Makerbase "Installation Dimensions" drawing (+-1 mm).
-DRIVER_SOCKETS_U = {"X": 17.0, "Y": 32.8, "Z": 49.4, "A": 63.6}   # socket centres along u
+# PCB top surface. u/v are the silkscreen outlines from the Makerbase KiCad top plot (exact, from
+# the vector PDF); heights are datasheet values or calipers where noted.
+DRIVER_SOCKETS_U = {"X": 16.21, "Y": 32.30, "Z": 48.39, "A": 64.60}   # module centres along u
 USED_SOCKETS = ("Y", "Z")
 HEATSINK_TOP_ABOVE_PCB_BOTTOM = 28.0   # caliper: PCB underside -> top of installed driver heatsink
-STEPSTICK = dict(w=15.24, v0=8.0, v1=28.3, socket_h=8.5, pcb_t=1.6,
+STEPSTICK = dict(w=15.24, v0=8.51, v1=28.83, socket_h=8.5, pcb_t=1.6,
                  heatsink_w=15.5)       # finned heatsink covers the whole module (photo)
 STEPSTICK["heatsink_h"] = (HEATSINK_TOP_ABOVE_PCB_BOTTOM - BOARD_T
                            - STEPSTICK["socket_h"] - STEPSTICK["pcb_t"])
@@ -112,34 +138,48 @@ COVER_MIN_TOP_WALL = 1.2
 
 ENVELOPE_BLOCKS = {
     "low components (blanket)": (1, 99, 1, 69, 0, 5.5),
-    "electrolytic caps": (8, 46, 33, 52, 0, 11.0),
-    "DC jack J1": (15.0, 29.6, 55, 72.0, 0, 11.0),
-    "USB J8": (29.4, 41.5, 56, 72.5, 0, 11.0),
-    "SD slot": (54.6, 69.4, 57, 71.0, 0, 3.0),
-    "RJ11 screen J19": (79.9, 90.1, 54, 73.0, 0, 16.0),
-    "F1 blade fuse (caliper: 20 mm tall)": (6.0, 13.0, 56, 72.0, 0, 20.0),   # u/v from photo
-    "white header beside RJ11": (72.0, 81.0, 57, 71.0, 0, 10.0),         # from photo, height est.
-    # External WiFi antenna (ESP32-S3-WROOM-1U, u.FL at about u99 v51). Rough, from the photo:
-    # ~42 mm coax pigtail + ~60 x 5 mm stick. The stick is taped flat to the cover ceiling, along u on
-    # the DC/USB/SD side, away from the drivers and motor cables; 0.6 mm gap = the tape.
-    "WiFi antenna stick (taped under cover top)": (32.0, 95.0, 55.5, 62.0, 19.6, 25.1),
-    "J17 (left edge, top)": (0, 10, 4, 10, 0, 10.0),
-    "J4 laser 1 XH2.54-3P": (2.0, 7.5, 10.5, 28.0, 0, 8.0),
-    "J5 laser 2 MR30": (1.0, 11.0, 29.0, 42.0, 0, 10.0),
-    "J7 spindle screw terminal": (0, 12.0, 42.0, 55.0, 0, 12.0),
-    "J3 switch": (0, 9.0, 54.0, 62.0, 0, 8.0),
-    "motor/air/beeper XH headers": (8, 95, 0, 7.5, 0, 8.0),
-    "endstop/door/probe headers": (78, 100, 8, 42, 0, 8.0),
-    "ESP32-S3 module": (72, 100, 36, 56, 0, 4.0),
+    "electrolytic caps C5/C13/C21 + L2": (8, 46, 33, 52, 0, 11.0),
+    # DC/USB/SD/RJ11 edge (v=70)
+    "F1 blade fuse (caliper: 20 mm tall)": (8.7, 14.7, 54.2, 70.2, 0, 20.0),
+    "DC jack J1": (15.24, 25.23, 58.59, 71.59, 0, 11.0),
+    "USB-B J8": (29.80, 41.83, 56.13, 72.47, 0, 11.0),
+    "microSD SD1": (54.61, 69.43, 58.72, 72.01, 0, 3.0),
+    "J17 header beside RJ11": (72.39, 78.44, 57.15, 69.85, 0, 10.0),   # height est.
+    "RJ11 screen J19": (80.01, 90.21, 58.97, 71.97, 0, 16.0),
+    "J2 reset button": (92.33, 99.95, 57.40, 62.19, 0, 6.0),
+    # External WiFi antenna (ESP32-S3-WROOM-1U, u.FL at the far end of U1, about u99 v51). Rough,
+    # from the photo: ~42 mm coax pigtail + ~60 x 5 mm stick, taped flat to the cover ceiling along u
+    # on the DC/USB/SD side, clear of the OLED window frame; 0.6 mm gap = the tape.
+    "WiFi antenna stick (taped under cover top)": (32.0, 95.0, 59.0, 65.5, 19.6, 25.1),
+    # spindle/laser edge (u=0)
+    "J13 VIN": (1.99, 8.25, 11.13, 19.01, 0, 10.0),
+    "J4 laser TTL XH2.54-3P": (1.99, 8.25, 19.13, 29.29, 0, 8.0),
+    "J5 laser 2 MR30": (2.67, 7.96, 32.26, 39.71, 0, 10.0),
+    "J7 spindle screw terminal": (2.71, 11.18, 42.21, 53.21, 0, 12.0),
+    "J3 switch": (0.17, 7.11, 53.47, 61.55, 0, 8.0),
+    # motor-connector edge (v=0)
+    "motor/air/beeper XH headers J27-J18": (8.13, 92.12, 1.65, 7.70, 0, 8.0),
+    # endstop/door/flame/probe headers J9-J12, J20-J22 and the Q5 MOSFET
+    "endstop/door/probe headers": (72.73, 99.91, 9.99, 32.64, 0, 8.0),
+    "ESP32-S3 module U1": (80.48, 99.70, 36.45, 54.44, 0, 4.0),
     # cable keep-outs (plugs + bend room)
-    "Y1 motor cable": (24, 36, 0, 7.5, 8.0, 17.0),
-    "Z motor cable": (43, 55, 0, 7.5, 8.0, 17.0),
-    "servo signal plug (laser 1, J4)": (2.0, 7.5, 10.5, 28.0, 8.0, 18.0),
-    "servo 5V plug (endstop header)": (88, 98, 8, 20, 8.0, 17.0),
-    "PD power plug into DC jack": (15.0, 29.6, 70, 80.0, 0, 12.0),
+    "Y1 motor cable (J29)": (21.12, 33.82, 1.65, 7.70, 8.0, 17.0),
+    "Z motor cable (J30)": (47.03, 59.73, 1.65, 7.70, 8.0, 17.0),
+    "servo signal plug (laser TTL, J4)": (1.99, 8.25, 19.13, 29.29, 8.0, 18.0),
+    "servo 5V plug (A- endstop header J12)": (93.56, 99.91, 22.48, 32.64, 8.0, 17.0),
+    # OLED lead: XH2.54-4P plug on J17, wires up to y~19.6, then across under the screen holder to
+    # the OLED's pin header (x27.4-29.9, z-56.9..-46.8); the last bit is the "OLED wiring" part.
+    "OLED plug on J17": (72.39, 78.44, 57.15, 69.85, 10.0, 18.0),
+    # plugs that pass through the +x wall openings (must clear the cover)
+    "barrel plug from 12-24 V supply": (14.7, 25.7, 71.59, 82.0, 0.5, 11.5),
+    "USB-B plug (flashing)": (27.8, 43.8, 72.47, 82.0, -1.0, 13.0),
 }
 
-# Upstream assembly components to check against, keyed by bbox (x0, y0, z0) +- 0.3 mm.
+# OLED lead's run from the J17 plug to the OLED header, in enclosure coords (x0, y0, z0, x1, y1, z1):
+# 4 thin wires between the board's tallest parts there (endstop headers, y<=9.6) and the screen
+# holder (y>=21.8).
+OLED_LEAD_RUN = (31.1, 14.0, -48.0, 70.0, 19.0, -44.0)
+
 # Anything inside the original controller's volume is dropped (replaced by the DLC32 MAX).
 ORIGINAL_CONTROLLER_BOX = (8.0, -2.0, -75.0, 81.0, 12.5, 2.0)
 
@@ -321,8 +361,41 @@ def stretch_z(shape, z0, dz):
     return fuse_many([lower, translate(upper, dz=dz)] + prisms)
 
 
+def extrude_profile_x(shape, x0, x1, z_min):
+    """Solid made by sweeping shape's cross-section at plane x=x0 (only z >= z_min) to x=x1."""
+    part = common(shape, box(x0, -BIG, z_min, x0 + 1.0, BIG, BIG))
+    prisms = []
+    ex = TopExp_Explorer(part, TopAbs_FACE)
+    while ex.More():
+        f = TopoDS.Face_s(ex.Current())
+        a = BRepAdaptor_Surface(f)
+        if a.GetType() == GeomAbs_Plane:
+            n = a.Plane().Axis().Direction()
+            fb = bbox(f)
+            if abs(abs(n.X()) - 1) < 1e-6 and abs(fb[0] - x0) < 1e-4 and abs(fb[3] - x0) < 1e-4:
+                prisms.append(BRepPrimAPI_MakePrism(f, gp_Vec(x1 - x0, 0, 0)).Shape())
+        ex.Next()
+    if not prisms:
+        raise RuntimeError("extrude_profile_x: no section faces found")
+    return prisms
+
+
 def board_to_xyz(u, v):
-    return BOARD_X0 + v, BOARD_Z0 + u
+    """Board (u, v) -> enclosure (x, z). A rotation, not a reflection: see the module docstring."""
+    return BOARD_X0 + v, BOARD_Z0 + BOARD_L - u
+
+
+def _handedness_ok():
+    # board +u and -v (the plot's "right" and "up") seen from +y must form a right-handed pair
+    x0, z0 = board_to_xyz(0, 0)
+    xu, zu = board_to_xyz(1, 0)
+    xv, zv = board_to_xyz(0, -1)
+    du = np.array([xu - x0, 0, zu - z0])
+    dv = np.array([xv - x0, 0, zv - z0])
+    return np.cross(du, dv)[1] > 0
+
+
+assert _handedness_ok(), "board_to_xyz mirrors the board"
 
 
 def board_holes():
@@ -350,6 +423,7 @@ def make_envelope():
         under = cut(under, hole)
     parts["PCB"] = pcb
     parts["through-hole pins under PCB"] = under
+    parts["OLED lead run (J17 -> OLED header)"] = box(*OLED_LEAD_RUN)
     for name, (u0, u1, v0, v1, h0, h1) in ENVELOPE_BLOCKS.items():
         parts[name] = block_uvh(u0, u1, v0, v1, h0, h1)
     st = STEPSTICK
@@ -374,6 +448,9 @@ def modify_bottom(bottom):
     for x, z in OLD_STANDOFFS:
         zz = z + (STRETCH_DZ if z > STRETCH_Z0 else 0)
         b = fuse_many([b, ycyl(x, zz, INSERT_D / 2 + 0.3, INSERT_BOTTOM_Y - 0.5, PLATE_TOP_Y)])
+    # 2b) fill the old port panel's USB-C and slot openings (what's left of the panel after step 1)
+    px0, py0, pz0, py1, pz1 = OLD_PORT_PANEL_FILL
+    b = fuse_many([b, box(px0, py0, pz0, BOARD_X0 - m, py1, pz1)])
     # 3) new bosses with heat-set insert holes (upstream dimensions)
     for x, z in board_holes():
         b = fuse_many([b, ycyl(x, z, BOSS_D / 2, PLATE_TOP_Y - 0.5, BOSS_TOP_Y)])
@@ -383,14 +460,17 @@ def modify_bottom(bottom):
 
 def modify_cover(cover):
     c = stretch_z(cover, STRETCH_Z0, STRETCH_DZ)
+    # no PD trigger: fill the clamp's slot in the top wall and its pocket in the front wall with the
+    # plain wall profile next to it (keeps the outer chamfers; before any cut below)
+    c = fuse_many([c] + extrude_profile_x(c, PD_FILL_X[0], PD_FILL_X[1], STRETCH_Z0 + STRETCH_DZ))
     # trim the inner face of the ledge above the old left port panel (beside the motor connectors)
     m = FOOTPRINT_MARGIN
     c = cut(c, box(BOARD_X0 - m, PLATE_TOP_Y, -64.5, BOARD_X0 + 2, 25, -29.5))
-    # right-wall notch for the DC barrel plug + USB (open at the bottom edge: prints cleanly and
-    # lets the cover drop over plugged cables)
-    _, z0 = board_to_xyz(POWER_USB_OPENING_U[0], 0)
-    _, z1 = board_to_xyz(POWER_USB_OPENING_U[1], 0)
-    c = cut(c, box(RIGHT_WALL_X[0], PLATE_TOP_Y - 1, z0, RIGHT_WALL_X[1], POWER_USB_OPENING_TOP, z1))
+    # +x-wall openings (open at the bottom edge: print cleanly, cover drops over plugged cables)
+    for u0, u1, top in WALL_OPENINGS.values():
+        _, z0 = board_to_xyz(u0, 0)
+        _, z1 = board_to_xyz(u1, 0)
+        c = cut(c, box(WALL_X[0], PLATE_TOP_Y - 1, min(z0, z1), WALL_X[1], top, max(z0, z1)))
     # pocket in the top's underside over the used drivers' heatsinks (invisible from outside)
     st = STEPSTICK
     pocket_top = (BOSS_TOP_Y + HEATSINK_TOP_ABOVE_PCB_BOTTOM + CLEARANCE_MIN + HEATSINK_POCKET_MARGIN)
@@ -401,7 +481,7 @@ def modify_cover(cover):
         m = CLEARANCE_MIN + HEATSINK_POCKET_MARGIN
         x0, z0 = board_to_xyz(uc - st["heatsink_w"] / 2 - m, st["v0"] - m)
         x1, z1 = board_to_xyz(uc + st["heatsink_w"] / 2 + m, st["v1"] + m)
-        c = cut(c, box(x0, PCB_TOP_Y + 20.0, z0, x1, pocket_top, z1))
+        c = cut(c, box(min(x0, x1), PCB_TOP_Y + 20.0, min(z0, z1), max(x0, x1), pocket_top, max(z0, z1)))
     return c
 
 
@@ -413,6 +493,8 @@ def place_others(others):
         x0, y0, z0, x1, y1, z1 = bbox(s)
         if x0 >= X0 and y0 >= Y0 and z0 >= Z0 and x1 <= X1 and y1 <= Y1 and z1 <= Z1:
             continue  # original controller board: replaced
+        if any(all(abs(a - b) < 0.3 for a, b in zip((x0, y0, z0), m)) for m in UNUSED_UPSTREAM):
+            continue  # PD trigger parts: not used
         if x1 < -5 or x0 > 95 or y0 > 32 or z1 < -80 or z0 > 13:
             continue  # not near the board bay
         if z0 > STRETCH_Z0:
@@ -467,24 +549,33 @@ def check(envelope, targets):
     return clashes
 
 
-def render(shapes_colors, path, view, title):
+_X, _Y, _Z = np.eye(3)
+# Views as (screen right, screen up, towards the viewer). All are right-handed (right x up = towards
+# viewer), so nothing is shown mirrored: what you see is what you'd see standing there.
+VIEWS = {
+    "front": (-_X, _Z, _Y),        # facing the bot on the wall
+    "side_+x": (_Y, _Z, _X),       # looking at the +x wall (DC/USB/SD side, viewer's left)
+    "side_-x": (-_Y, _Z, -_X),     # looking at the -x wall (motor-connector side, viewer's right)
+}
+
+
+def _iso(towards_viewer, up=(0, 0, 1.0)):
+    d = np.asarray(towards_viewer, float); d /= np.linalg.norm(d)
+    r = np.cross(np.asarray(up, float), d); r /= np.linalg.norm(r)
+    return r, np.cross(d, r), d
+
+
+VIEWS["iso_+x"] = _iso((0.6, 0.75, 0.45))     # from front, +x side, above
+VIEWS["iso_-x"] = _iso((-0.6, 0.75, 0.45))    # from front, -x side, above
+
+
+def render(shapes_colors, path, view, title, labels=()):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.collections import PolyCollection
 
-    views = {
-        "top": (np.array([1, 0, 0]), np.array([0, 0, 1]), np.array([0, 1, 0])),     # look down -y
-        "iso": None,
-        "right": (np.array([0, 0, 1]), np.array([0, 1, 0]), np.array([1, 0, 0])),   # from +x
-    }
-    if view == "iso":
-        d = np.array([0.55, 0.65, -0.52]); d /= np.linalg.norm(d)
-        up0 = np.array([0, 0, 1.0])
-        r = np.cross(up0, d); r /= np.linalg.norm(r); up = np.cross(d, r)
-        ax_r, ax_u, ax_d = r, up, d
-    else:
-        ax_r, ax_u, ax_d = views[view]
+    ax_r, ax_u, ax_d = VIEWS[view]
     light = ax_d * 0.6 + ax_u * 0.5 + ax_r * 0.3
     light /= np.linalg.norm(light)
     polys, cols, depth = [], [], []
@@ -503,6 +594,10 @@ def render(shapes_colors, path, view, title):
     o = np.argsort(D)
     fig, ax = plt.subplots(figsize=(11, 10), dpi=100)
     ax.add_collection(PolyCollection(P[o], facecolors=C[o], edgecolors="none"))
+    for p, text in labels:
+        p = np.asarray(p, float)
+        ax.annotate(text, (p @ ax_r, p @ ax_u), fontsize=6.5, ha="center", va="center",
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
     ax.autoscale()
     ax.set_aspect("equal")
     ax.set_title(title)
@@ -537,14 +632,28 @@ def main():
 
     grey, blue, green, orange = (0.85, 0.85, 0.85), (0.45, 0.6, 0.95), (0.3, 0.75, 0.35), (0.95, 0.6, 0.25)
     comp_all = compound(comps)
+    labels = []
+    for name, (u0, u1, v0, v1, h0, h1) in ENVELOPE_BLOCKS.items():
+        if "blanket" in name or "cable" in name or "plug" in name or "antenna" in name:
+            continue
+        x, z = board_to_xyz((u0 + u1) / 2, (v0 + v1) / 2)
+        labels.append(((x, PCB_TOP_Y + h1, z), name.split(" (")[0]))
+    for sock, uc in DRIVER_SOCKETS_U.items():
+        x, z = board_to_xyz(uc, (STEPSTICK["v0"] + STEPSTICK["v1"]) / 2)
+        labels.append(((x, PCB_TOP_Y + 30, z), f"{sock} driver" if sock in USED_SOCKETS else f"{sock} (empty)"))
     render([(new_bottom, grey, 1), (env_all, green, 1), (comp_all, orange, 1)],
-           os.path.join(OUT, "preview_top_no_cover.png"), "top", "Bottom + DLC32 MAX envelope (green) + components (orange), top view")
+           os.path.join(OUT, "preview_front_no_cover.png"), "front",
+           "Front view, no cover: bottom + DLC32 MAX envelope (green) + upstream parts (orange)", labels)
     render([(new_bottom, grey, 1), (env_all, green, 1), (comp_all, orange, 1)],
-           os.path.join(OUT, "preview_iso_no_cover.png"), "iso", "Bottom + DLC32 MAX envelope, iso")
+           os.path.join(OUT, "preview_iso_no_cover.png"), "iso_+x", "Bottom + DLC32 MAX envelope, iso")
     render([(new_bottom, grey, 1), (new_cover, blue, 0.55), (env_all, green, 1)],
-           os.path.join(OUT, "preview_iso_with_cover.png"), "iso", "With cover (translucent)")
+           os.path.join(OUT, "preview_iso_with_cover.png"), "iso_+x", "With cover (translucent)")
+    render([(new_cover, blue, 1), (new_bottom, grey, 1), (env_all, green, 1)],
+           os.path.join(OUT, "preview_side_dc_usb_sd.png"), "side_+x",
+           "+x wall (viewer's left): DC + USB-B and microSD openings")
     render([(new_cover, blue, 1), (new_bottom, grey, 1)],
-           os.path.join(OUT, "preview_right_side.png"), "right", "Right side: DC/USB opening")
+           os.path.join(OUT, "preview_side_motor.png"), "side_-x",
+           "-x wall (viewer's right): old port panel filled")
 
     eb = bbox(new_bottom); cb = bbox(new_cover)
     lines = [
@@ -554,9 +663,19 @@ def main():
         f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (upstream {volume(cover)/1000:.1f})",
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",
         f"drivers in sockets: {', '.join(USED_SOCKETS)}",
-        f"clearance required: {CLEARANCE_MIN} mm",
-        "",
     ]
+    for name, (u0, u1, top) in WALL_OPENINGS.items():
+        _, z0 = board_to_xyz(u0, 0)
+        _, z1 = board_to_xyz(u1, 0)
+        lines.append(f"+x wall opening '{name}': z {min(z0, z1):.1f}..{max(z0, z1):.1f}, "
+                     f"y {PLATE_TOP_Y:.1f}..{top:.1f} (open at the cover's bottom edge)")
+    for sock in USED_SOCKETS:
+        uc = DRIVER_SOCKETS_U[sock]
+        x0, z0 = board_to_xyz(uc - STEPSTICK["w"] / 2, STEPSTICK["v0"])
+        x1, z1 = board_to_xyz(uc + STEPSTICK["w"] / 2, STEPSTICK["v1"])
+        lines.append(f"{sock} driver module: x {min(x0, x1):.1f}..{max(x0, x1):.1f}, "
+                     f"z {min(z0, z1):.1f}..{max(z0, z1):.1f}")
+    lines += [f"clearance required: {CLEARANCE_MIN} mm", ""]
     if clashes:
         lines.append(f"FAIL: {len(clashes)} clash(es)")
         for c in clashes:

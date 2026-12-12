@@ -10,13 +10,14 @@ This fork adds support for the Makerbase **MKS DLC32 MAX** controller board (ESP
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 MAX + **2× TMC2209 stepstick** drivers (V2.0-style, with heatsinks) |
 | Pancake NEMA17 | Any NEMA17 works. Longer bodies stick out of the front, clear of the enclosure, but add weight (see *Bot mass*) |
-| `bottom.stl`, `cover.stl` | `cad/out/bottom_dlc32max.stl`, `cad/out/cover_dlc32max.stl`. They are 35 mm longer, with new board bosses and a DC/USB opening. Regenerate with `uv run cad/enclosure.py` |
-| — | 2.1 mm DC barrel plug with a short lead, right-angle preferred, from the PD trigger to the board |
+| `bottom.stl`, `cover.stl` | `cad/out/bottom_dlc32max.stl`, `cad/out/cover_dlc32max.stl`. They are 30 mm longer, with new board bosses, side openings for DC + USB-B and microSD, and the top-wall USB-C slot closed. Regenerate with `uv run cad/enclosure.py` |
+| USB-C PD trigger module, PD clamp, 100 W USB-C supply | **Not needed.** Use a 24 V (12–24 V), ≥ 2 A power brick with a 5.5 × 2.1 mm barrel plug, plugged straight into the board's DC jack. 24 V gives NEMA17s more torque at speed. Don't print the PD clamp |
+| — | JST-XH 2.54 mm 4-pin lead for the OLED (or a 4-wire dupont lead with one end cut off and crimped into an XH housing) |
 
 ## Board setup
 
 ### Drivers
-Put the TMC2209 modules in the **Y** and **Z** sockets, oriented as printed on the board (EN pin to the "EN" silkscreen). **Never plug or unplug drivers or motors with power on.** The X and A sockets stay empty: in the enclosure, the X socket sits under the OLED's wiring.
+Put the TMC2209 modules in the **Y** and **Z** sockets, oriented as printed on the board (EN pin to the "EN" silkscreen). **Never plug or unplug drivers or motors with power on.** The X and A sockets stay empty. The A socket would use the ESP32-S3's native USB pins.
 
 ### Microstepping DIP switches (both used sockets)
 The firmware assumes **1/8 microstepping**, which on a TMC2209 is MS1 = MS2 = low. Set the socket's M0 (MS1) and M1 (MS2) switches to the position that ties them low, and leave M2 unused. The bring-up firmware checks this: one commanded revolution must be exactly one shaft turn.
@@ -35,10 +36,17 @@ The TMC2209 runs standalone, so the firmware does not set current over UART. Tur
 | Servo signal (orange/yellow) | **Laser 1** connector (XH2.54-3P), pin **S** | Laser TTL, GPIO 2. Don't connect pin **V**: that's 12–24 V and would destroy the servo |
 | Servo GND (brown) | Laser 1 pin **G**, or any endstop G | |
 | Servo +5V (red) | the **5V** pin of an unused endstop header (Probe or A-) | **(verify)** that the 5V rail handles the MG90S (≈0.7 A stall) |
-| OLED SDA / SCL | GPIO 17 / GPIO 18 (UART1 pins: RJ11 screen port / expansion header) | **(verify)** which header exposes them on V1.2. Use soldered or right-angle leads: there's little room under the OLED |
-| OLED VCC / GND | 3.3 V / GND | |
-| Power | USB-C PD trigger (12 V or 20 V) → 2.1 mm barrel plug → **DC jack** | The board's USB port does **not** power the board, so 12–24 V must be present even for flashing |
+| OLED | **J17**: the white 4-pin XH header next to the RJ11 port, labelled `5V GND TX RX` on the back of the board. Wire J17 **5V → VCC**, **GND → GND**, **TX → SDA** (GPIO 17), **RX → SCL** (GPIO 18) | J17 carries the same UART1 lines as the RJ11 port, so leave RJ11 empty. The RJ11 jack faces the side wall, and an RJ11 plug doesn't fit there. Run the lead under the screen holder. On the OLED end, solder the wires or use right-angle pins: a straight dupont housing hits the endstop headers below it. Before the first power-up, see the 5 V check below |
+| Power | 24 V (12–24 V) brick → 5.5 × 2.1 mm barrel plug → **DC jack**, through the side opening | The board's USB port does **not** power the board, so 12–24 V must be present even for flashing. The board's own regulators supply the OLED, servo and drivers' logic |
 | SD card | onboard TF slot | FAT32, 4–16 GB recommended. The firmware offers to format it if it can't be mounted |
+
+### OLED on 5 V: check the module first
+
+J17 supplies 5 V, and the board has no 3.3 V pin on any header. The 0.91" OLED modules have their own 3.3 V regulator, so 5 V on VCC is fine. Their I2C pull-up resistors are another matter: they connect either to the regulated 3.3 V or to VCC, depending on the module. The ESP32-S3's pins are rated for 3.3 V, not 5 V.
+
+Before connecting SDA/SCL to the board, power the module alone from 5 V and measure SDA and SCL against GND:
+- **about 3.3 V** (or 0 V if the module has no pull-ups): fine, wire it up;
+- **about 5 V**: the pull-ups go to VCC, so don't connect SDA/SCL to the board yet. Remove the module's two I2C pull-up resistors (usually 4.7 kΩ, marked `472` or `103`, next to the pins). Then add 4.7 kΩ pull-ups from SDA and SCL to a 3.3 V point on the board. Find one with a multimeter: the test points TP2/TP3, or the 3V3 pin of the ESP32 module. The ESP32's internal pull-ups alone are too weak at the 400 kHz the OLED library uses.
 
 ## Flashing (Windows, macOS, Linux)
 

@@ -5,8 +5,8 @@
   - motors go to the X and Y1 connectors
   - the servo signal goes to the laser TTL connector's S and G pins
   - the servo's 5 V comes from an endstop header, never from the laser connector's VIN
-  - which header the OLED uses
-  - power comes from the USB-C PD trigger at 12 or 20 V into the DC barrel jack
+  - the OLED uses J17 (5V, GND, TX=SDA, RX=SCL), with the 5 V pull-up check
+  - power comes from a 12–24 V brick (24 V preferred) straight into the DC barrel jack; no USB-C PD trigger
 - DIP settings for 1/8 microstepping on TMC2209
 - the Vref value for the chosen steppers
 - flashing steps on Windows

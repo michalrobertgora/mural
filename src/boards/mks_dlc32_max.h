@@ -15,12 +15,13 @@
 // Wiring summary (see docs for details):
 //  - Left motor  -> Y1-MOTOR connector, driver in Y socket (Y1/Y2 are paralleled)
 //  - Right motor -> Z-MOTOR connector, driver in Z socket
-//    (Y+Z, not X+Y: in the enclosure the X socket sits under the OLED wiring; A uses GPIO19/20 =
-//    ESP32-S3 native USB pins. See cad/enclosure.py.)
+//    (X would also fit the enclosure; A is avoided: it uses GPIO19/20 = ESP32-S3 native USB pins.)
+//  - Power: 12-24 V supply straight into the DC jack (no USB-C PD trigger). USB doesn't power the board.
 //  - TMC2209 drivers run standalone: 1/8 microstepping via socket DIP (MS1=MS2=low), current via Vref
 //  - Servo signal -> "Laser" XH2.54-3P connector, S and G pins only (V is 12-24V VIN, never use it!)
 //    Servo +5V/GND -> 5V/GND pins of any endstop header
-//  - OLED -> UART1 pins GPIO17/18 (candidate; exposed on the RJ11 screen port / expansion header)
+//  - OLED -> J17 (4-pin header beside the RJ11 port; back silkscreen "5V GND TX RX", same UART1
+//    lines as RJ11): 5V->VCC, GND->GND, TX=GPIO17->SDA, RX=GPIO18->SCL (grblHAL map: UART1 TX 17, RX 18)
 //  - SD -> onboard TF slot, 4-bit SDMMC
 //
 // Pins NOT used on purpose: GPIO35 (spindle enable on V1.0, reportedly re-routed to a driver DIAG
@@ -39,7 +40,7 @@ inline constexpr BoardProfile MKS_DLC32_MAX = {
 
     /* servo, servoInverted */ 2, false,                       // laser TTL; polarity verify @bring-up
 
-    /* i2cSda, i2cScl */ 17, 18,                               // UART1 TX/RX pins; verify @bring-up
+    /* i2cSda, i2cScl */ 17, 18,                               // J17 TX/RX (UART1); verify @bring-up
 
     /* storage */ StorageBackend::SdMmc4Bit,
     /* sdSck, sdMiso, sdMosi, sdCs */ NO_PIN, NO_PIN, NO_PIN, NO_PIN,
