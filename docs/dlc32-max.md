@@ -51,6 +51,35 @@ So the two **left** pins take one coil and the two **right** pins take the other
 
 Many ready-made printer motor cables already have the pairs side by side at the 4-pin end, so they plug straight in. Check with the multimeter anyway.
 
+### Servo connections
+
+All positions below are with the board component side up, motor headers at the top edge. Sources: Makerbase's V1.0_002 pin sheet and bottom silkscreen plot, and the MAX manual.
+
+The servo's 3-pin plug can't go onto a single header. Split its lead: the signal goes to the laser connector, and power goes to an endstop header.
+
+| Servo wire | Board pin | Where |
+|---|---|---|
+| Orange/yellow (signal) | **TTL** (the manual calls it **S**) on **J4 = laser interface 1**, the small 3-pin XH2.54 on the left edge | Pins from top to bottom: **TTL** (square pad), **GND**, **VIN**. Never use VIN: it carries 12–24 V. J5 below it, the large MR30 laser connector, carries the same signals; don't use it. Also leave J13 above it ("−VIN+") alone |
+| Red (+5 V) | **5V** of the **Probe** (J21) or **A−** (J12) endstop header, in the lower row on the right | Endstop header pins from top to bottom: **5V** (square pad), **GND**, **S** |
+| Brown (GND) | **GND** of the same endstop header (the middle pin) | |
+
+- **Don't push the servo's plug straight onto an endstop header.** The servo plug is signal / +5V / GND, but the header is 5V / GND / S. Plugged in the wrong way round, the servo gets reverse polarity.
+- **Before connecting the signal wire**, power the board and measure TTL against GND. It should read near 0 V, and never more than 5 V. If you see 12–24 V, don't connect the servo; report it.
+- **(verify)** that the 5V rail copes with the MG90S, which draws about 0.7 A when stalled. If the board resets or Wi-Fi drops when the servo moves, power the servo from a separate 5 V supply, with its GND joined to the board's GND.
+
+### OLED on J17
+
+J17 is the white 4-pin XH2.54 header at the bottom edge, next to the RJ11 port. Its pins run up from the board edge (the square pad is nearest the edge): **5V**, **GND**, **TX** (GPIO 17), **RX** (GPIO 18). The labels are on the back of the board.
+
+| J17 pin | OLED pin |
+|---|---|
+| 5V (at the board edge) | VCC |
+| GND | GND |
+| TX, GPIO 17 | **SDA** |
+| RX, GPIO 18 (furthest from the edge) | **SCL** |
+
+0.91" OLED modules don't agree on pin order (GND-VCC-SCL-SDA is common, but not universal), so wire by the labels on your module, not by position. A straight-through 4-wire lead is usually wrong. If SDA and SCL end up swapped, nothing breaks: the bring-up firmware scans both ways round and reports it.
+
 ### OLED on 5 V: check the module first
 
 J17 supplies 5 V, and the board has no 3.3 V pin on any header. The 0.91" OLED modules have their own 3.3 V regulator, so 5 V on VCC is fine. Their I2C pull-up resistors are another matter: they connect either to the regulated 3.3 V or to VCC, depending on the module. The ESP32-S3's pins are rated for 3.3 V, not 5 V.
