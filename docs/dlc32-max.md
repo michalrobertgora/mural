@@ -40,6 +40,17 @@ The TMC2209 runs standalone, so the firmware does not set current over UART. Tur
 | Power | 24 V (12–24 V) brick → 5.5 × 2.1 mm barrel plug → **DC jack**, through the side opening | The board's USB port does **not** power the board, so 12–24 V must be present even for flashing. The board's own regulators supply the OLED, servo and drivers' logic |
 | SD card | onboard TF slot | FAT32, 4–16 GB recommended. The firmware offers to format it if it can't be mounted |
 
+### Motor connectors
+
+Each motor header (Y1-MOTOR = J29, Z-MOTOR = J30) is labelled **2B 2A 1A 1B**, from left to right. That's with the board component side up, the row of motor headers at the top edge and the DC jack at the bottom left. Source: Makerbase's "MKS DLC32 MAX V1.0_002 PIN" sheet; the manual adds that 1A–1B is one coil and 2A–2B the other.
+
+So the two **left** pins take one coil and the two **right** pins take the other:
+1. Find the motor's coil pairs with a multimeter. The two wires of one coil read a few ohms; wires of different coils read open.
+2. Put one pair on 2B + 2A and the other on 1A + 1B. Which coil goes where, and the order within a pair, only sets the direction of rotation. The firmware sets that (`LEFT/RIGHT_DIR_INVERTED` in `src/board.h`), or you can swap the two wires of one coil.
+3. A coil split across the two halves (for example, one wire on 2A and the other on 1A) makes the motor buzz or jitter instead of turning. That doesn't damage anything if you cut power and fix it.
+
+Many ready-made printer motor cables already have the pairs side by side at the 4-pin end, so they plug straight in. Check with the multimeter anyway.
+
 ### OLED on 5 V: check the module first
 
 J17 supplies 5 V, and the board has no 3.3 V pin on any header. The 0.91" OLED modules have their own 3.3 V regulator, so 5 V on VCC is fine. Their I2C pull-up resistors are another matter: they connect either to the regulated 3.3 V or to VCC, depending on the module. The ESP32-S3's pins are rated for 3.3 V, not 5 V.
