@@ -158,11 +158,13 @@ static_assert(allDistinct(0), "MKS DLC32 MAX: pin used twice");
 }
 
 // Bot mass and centre of mass for the kinematic model (see docs/dlc32-max.md, "Bot mass and
-// balance"). Estimates: upstream 0.55 kg, plus ~0.30 kg for 40 mm-class NEMA17s instead of
-// pancakes, ~0.04 kg for the bigger board and two stepsticks, ~0.02 kg of extra enclosure.
-// The bigger board and the 30 mm longer bay sit above the pulley axes, moving the centre of mass
-// ~12 mm up vs upstream: ~2 mm ABOVE the axes (negative). Refine by weighing the finished bot.
-#define MURAL_BOT_MASS_KG 0.90
+// balance"). Estimates: upstream 0.55 kg, plus 2 x (0.36 - ~0.13) = ~0.46 kg for the builder's
+// 360 g NEMA17s instead of pancakes, ~0.04 kg for the bigger board and two stepsticks, ~0.02 kg
+// of extra enclosure. The bigger board and the 30 mm longer bay sit above the pulley axes, moving
+// the centre of mass ~12 mm up vs upstream: ~2 mm ABOVE the axes (negative). The motors are
+// coaxial with the pulleys, so their extra weight barely moves it (~-1.7 mm, kept at -2.0).
+// Refine both by weighing the finished bot.
+#define MURAL_BOT_MASS_KG 1.07
 #define MURAL_AXES_TO_CENTER_OF_MASS_MM -2.0
 
 #else

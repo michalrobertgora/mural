@@ -69,8 +69,8 @@ If upload doesn't start, hold **BOOT**, tap **RESET**, release BOOT, and retry.
 
 The kinematic model uses two build-dependent values from `src/board.h` (`MURAL_BOT_MASS_KG` and `MURAL_AXES_TO_CENTER_OF_MASS_MM` in the DLC32 MAX block):
 
-- `MURAL_BOT_MASS_KG` is used for belt-stretch compensation. The default is **0.90 kg**: upstream's 0.55 kg plus about 0.30 kg for 40 mm-class NEMA17s, 0.04 kg for the bigger board and drivers, and 0.02 kg of extra plastic. Weigh your finished bot, including the pen, and enter the real value.
-- `MURAL_AXES_TO_CENTER_OF_MASS_MM` is the distance from the line through both pulley axes down to the centre of mass. Upstream uses +10 mm. The board bay sits *above* the axes, and the heavier board plus the 30 mm longer bay move the centre of mass up by about 12 mm, so the default is **−2 mm**. This comes from CAD centroids and estimated part masses.
+- `MURAL_BOT_MASS_KG` is used for belt-stretch compensation. The default is **1.07 kg**: upstream's 0.55 kg, plus about 0.46 kg for two 360 g NEMA17s instead of the ~130 g pancakes, 0.04 kg for the bigger board and drivers, and 0.02 kg of extra plastic. Weigh your finished bot, including the pen, and enter the real value.
+- `MURAL_AXES_TO_CENTER_OF_MASS_MM` is the distance from the line through both pulley axes down to the centre of mass. Upstream uses +10 mm. The board bay sits *above* the axes, and the heavier board plus the 30 mm longer bay move the centre of mass up by about 12 mm, so the default is **−2 mm**. This comes from CAD centroids and estimated part masses. Heavier motors barely change it: they're coaxial with the pulleys, so their weight sits on the axis line.
 
 **Watch out:** a centre of mass close to, or above, the belt tangent points makes the bot top-heavy, so it tilts more under pen drag. If drawings show tilt-related distortion:
 
