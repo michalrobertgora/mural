@@ -30,3 +30,5 @@ Placement as seen from the front: the DC/USB/SD edge faces the wall on your left
 - the X socket would now fit too, but the drivers stay in Y/Z.
 
 OLED: J17 (back silkscreen `5V GND TX RX`, the same UART1 lines as RJ11) takes an XH 4-pin plug from the top. The plug and the lead's run under the screen holder to the OLED header are now in the check. Check passes. Reprint the cover; the bottom changed only by the 2 mm shorter stretch, so reprint it too if you already printed the 32 mm version.
+
+**2026-12-27 (human, via agent):** First assembly. The generated enclosure has **no openings for the two NEMA17 motor cables**: they have to get from the motors to J29 (Y1-Motor) and J30 (Z-Motor) on the board's top edge. The human cut a temporary hole for this prototype. Fix in the generator (ticket 09's script): add a cable opening (or one per motor) near the motor-header edge, sized for a 4-wire XH2.54/PH2.0 plug to pass through. Ask the human where the temporary hole ended up, and measure it, before choosing the position.

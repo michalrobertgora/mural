@@ -1,8 +1,9 @@
 // Hardware bring-up firmware for the MKS DLC32 MAX (build env: mks_dlc32max_bringup).
 //
-// Runs a fixed sequence of hardware tests and prints a numbered report over serial (115200 baud).
-// Steps marked OBSERVE need a human to watch/listen; paste the whole serial log into the
-// bring-up ticket. Afterwards a menu lets you re-run single steps.
+// Waits for a menu key over serial (115200 baud); 'a' runs every test in sequence and prints a
+// numbered report. Steps marked OBSERVE need a human to watch/listen; paste the serial log into
+// the bring-up ticket. Nothing moves until a key is sent: once the servo horn and belts are
+// fitted, an unattended sweep on every reset can drive the arm into the enclosure.
 //
 // It deliberately uses raw GPIO / LEDC / SD_MMC / Wire instead of the Mural modules, so it tests
 // the *pins in board.h* and nothing else.
@@ -281,8 +282,7 @@ void setup() {
     setEnable(false);
     pinMode(BUZZER_PIN, OUTPUT);
     digitalWrite(BUZZER_PIN, LOW);
-    Serial.println("\n\nMural hardware bring-up");
-    runAll();
+    Serial.println("\n\nMural hardware bring-up (nothing moves until you send a key)");
     menu();
 }
 

@@ -65,6 +65,7 @@ The servo's 3-pin plug can't go onto a single header. Split its lead: the signal
 
 - **Don't push the servo's plug straight onto an endstop header.** The servo plug is signal / +5V / GND, but the header is 5V / GND / S. Plugged in the wrong way round, the servo gets reverse polarity.
 - **Before connecting the signal wire**, power the board and measure TTL against GND. It should read near 0 V, and never more than 5 V. If you see 12–24 V, don't connect the servo; report it.
+- **Fitting the horn:** as in upstream's assembly video, with the main firmware flashed press "Park Servo" in the web UI's Tools, then fit the horn. The servo code is upstream's, unchanged. Don't run the bring-up servo test with the horn fitted: its sweep isn't limited to the arm's real range.
 - **(verify)** that the 5V rail copes with the MG90S, which draws about 0.7 A when stalled. If the board resets or Wi-Fi drops when the servo moves, power the servo from a separate 5 V supply, with its GND joined to the board's GND.
 
 ### OLED on J17

@@ -2,13 +2,13 @@
 
 Status: ready-for-agent
 
-## Current state (2026-12-12): parked until the prototype is assembled
+## Current state (2026-12-27): assembled, works on the desk
 
-Firmware, bring-up firmware, enclosure and docs are done. Nothing has run on hardware yet. Pick up here:
+Bring-up (08) is done: every pin and polarity in `src/board.h` matched the hardware, so nothing changed. The main firmware and UI run on the assembled prototype, tested on the desk. The stock firmware is backed up locally in `firmware-backup/` (git-excluded). Pick up here:
 
-1. **08:** flash `pio run -e mks_dlc32max_bringup -t upload -t monitor`, paste the report, fix `src/board.h`.
-2. **10:** print `cad/out/bottom_dlc32max.stl` and `cad/out/cover_dlc32max.stl`, then check the fit.
-3. **11:** wiring guide, after 08. **13:** first real drawing, after 08, 10, 11 and 12.
+1. **13:** hang the bot, confirm the motor directions, then do the first real drawing.
+2. **10:** the enclosure has no openings for the motor cables (a temporary hole was cut). Fix it in the generator.
+3. **11:** wiring guide. Most of it is now in `docs/dlc32-max.md`.
 
 **After the upstream merge** (upstream added the MKS DLC32 V2.1, a different board), the port follows upstream's layout. Where this spec says:
 - *board profile*: it's the `#elif defined(MURAL_BOARD_MKS_DLC32MAX)` block in `src/board.h`, with `MURAL_*` capability macros (`MURAL_SD_SDMMC`, `MURAL_PEN_SERVO_INVERTED`, `MURAL_BOT_MASS_KG`, `MURAL_AXES_TO_CENTER_OF_MASS_MM`). The struct and `src/boards/` are gone.
