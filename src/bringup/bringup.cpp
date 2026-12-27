@@ -128,10 +128,22 @@ void servoSweep(bool inverted) {
     }
 }
 
-void testServo() {
-    header("Pen servo");
+void servoAttach() {
     ledcSetup(SERVO_LEDC_CHANNEL, SERVO_FREQ, SERVO_LEDC_BITS);
     ledcAttachPin(PEN_SERVO_PIN, SERVO_LEDC_CHANNEL);
+}
+
+// One pass only, so the human can tell which signal polarity moves the servo.
+void testServoPass(bool inverted) {
+    header(inverted ? "Pen servo, pass B only (inverted signal)" : "Pen servo, pass A only (normal signal)");
+    servoAttach();
+    servoSweep(inverted);
+    observe("did the servo make four clean moves (70 -> 90 -> 40 -> 90 -> 70)?");
+}
+
+void testServo() {
+    header("Pen servo");
+    servoAttach();
     Serial.println("  A) normal signal: 70 -> 90 -> 40 -> 90 -> 70 deg");
     servoSweep(false);
     delay(800);
@@ -173,11 +185,33 @@ void testSd() {
     result(wrote && read, "write + read back a test file");
 }
 
+// Idle I2C lines must read HIGH. With the internal pull-up off, a HIGH reading
+// means something external (the OLED module or the board) pulls the line up.
+void reportI2cLines() {
+    const int pins[] = {I2C_SDA_PIN, I2C_SCL_PIN};
+    for (int pin : pins) {
+        pinMode(pin, INPUT);
+        delay(5);
+        int floating = digitalRead(pin);
+        pinMode(pin, INPUT_PULLUP);
+        delay(5);
+        int pulled = digitalRead(pin);
+        pinMode(pin, INPUT);
+        Serial.printf("  GPIO%d: %s without internal pull-up, %s with it%s\n", pin, floating ? "HIGH" : "LOW",
+                      pulled ? "HIGH" : "LOW", pulled ? "" : "  <= held LOW by something");
+    }
+}
+
 bool scanI2c(int sda, int scl, uint8_t *found) {
     Wire.end();
-    if (!Wire.begin(sda, scl, 100000)) return false;
+    if (!Wire.begin(sda, scl, 100000)) {
+        Serial.println("    Wire.begin failed");
+        return false;
+    }
+    Wire.setTimeOut(20);
     bool any = false;
     for (uint8_t addr = 0x08; addr < 0x78; addr++) {
+        if (addr % 16 == 0) Serial.printf("    probing 0x%02X..\n", addr);
         Wire.beginTransmission(addr);
         if (Wire.endTransmission() == 0) {
             Serial.printf("    device at 0x%02X\n", addr);
@@ -190,6 +224,7 @@ bool scanI2c(int sda, int scl, uint8_t *found) {
 
 void testOled() {
     header("OLED (I2C scan)");
+    reportI2cLines();
     const int pairs[][2] = {{I2C_SDA_PIN, I2C_SCL_PIN}, {I2C_SCL_PIN, I2C_SDA_PIN}};
     for (auto &p : pairs) {
         uint8_t addr = 0;
@@ -230,7 +265,7 @@ void runAll() {
 }
 
 void menu() {
-    Serial.println("\nMenu: a=all  b=buzzer  e=enable  l=left motor  r=right motor  s=servo  d=SD  o=OLED");
+    Serial.println("\nMenu: a=all  b=buzzer  e=enable  l=left motor  r=right motor  s=servo  A/B=servo pass A/B only  d=SD  o=OLED");
 }
 
 }  // namespace
@@ -265,6 +300,8 @@ void loop() {
         case 'l': testLeftMotor(); break;
         case 'r': testRightMotor(); break;
         case 's': testServo(); break;
+        case 'A': testServoPass(false); break;
+        case 'B': testServoPass(true); break;
         case 'd': testSd(); break;
         case 'o': testOled(); break;
         default: return;
